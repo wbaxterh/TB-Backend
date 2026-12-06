@@ -14,6 +14,12 @@ function shouldForceEventSearch(messages) {
   );
 }
 
+function isGreetingOnly(message) {
+  return /^(?:hi+|hey+|hello+|yo+|hiya|sup|what['’]?s up)[\s!?.]*$/i.test(
+    String(message || '').trim(),
+  );
+}
+
 // Compose the system prompt from the structured character file. To change
 // Kaori's persona, edit kaori-character.json — not a giant inline string. The
 // composed output is behavior-equivalent to the old inline prompt (same
@@ -232,8 +238,25 @@ ${ragContext}`;
     systemPrompt += extraSystemPrompt;
   }
 
-  const fullMessages = [{ role: 'system', content: systemPrompt }, ...messages];
-  const MAX_ITERATIONS = 3;
+  systemPrompt += `\n\n--- CURRENT TURN ---
+Respond to the latest user message. Earlier messages are context, not unfinished tasks to retry automatically. If the user greets you or changes the subject, respond to that instead of restarting an earlier failed search.
+Once a tool returns useful information, use it to answer. Do not repeat a search just to change its capitalization.`;
+  systemPrompt +=
+    '\nKeep ordinary replies under 120 words and put the most relevant TrickBook link near the beginning.';
+
+  const latestUserMessage = [...messages].reverse().find((message) => message.role === 'user');
+  const greetingOnly = isGreetingOnly(latestUserMessage?.content);
+  if (greetingOnly) {
+    systemPrompt +=
+      '\nThe current message is only a greeting. Reply with a brief friendly greeting and a general check-in. Do not resume previous requests or volunteer trick instructions.';
+  }
+  // A standalone hello starts a fresh turn, while relationship context above
+  // still provides personalization. Old failed lookups must not restart here.
+  const fullMessages = [
+    { role: 'system', content: systemPrompt },
+    ...(greetingOnly ? [latestUserMessage] : messages),
+  ];
+  const MAX_TOOL_ROUNDS = 3;
   const forceEventSearch = shouldForceEventSearch(messages);
 
   console.log(
@@ -245,7 +268,17 @@ ${ragContext}`;
     TOOL_DEFINITIONS.length,
   );
 
-  for (let i = 0; i < MAX_ITERATIONS; i++) {
+  // Reserve a separate, tool-free completion after the bounded lookup rounds.
+  // The last tool result must reach the model before we return a reply.
+  for (let i = 0; i <= MAX_TOOL_ROUNDS; i++) {
+    const finalAnswer = i === MAX_TOOL_ROUNDS;
+    if (finalAnswer) {
+      fullMessages.push({
+        role: 'system',
+        content:
+          'The tool lookup budget is exhausted. Answer the latest user message now using the results already returned. If information is missing, say what you could verify and ask one useful clarification. Do not claim an action succeeded unless a tool confirmed it.',
+      });
+    }
     try {
       const response = await axios.post(
         'https://openrouter.ai/api/v1/chat/completions',
@@ -254,10 +287,14 @@ ${ragContext}`;
           messages: fullMessages,
           tools: TOOL_DEFINITIONS,
           tool_choice:
-            i === 0 && forceEventSearch
-              ? { type: 'function', function: { name: 'search_events' } }
-              : 'auto',
+            finalAnswer || greetingOnly
+              ? 'none'
+              : i === 0 && forceEventSearch
+                ? { type: 'function', function: { name: 'search_events' } }
+                : 'auto',
           max_tokens: 1000,
+          // Reasoning shares the output cap; leave room for the visible reply.
+          reasoning: { effort: 'minimal' },
           temperature: 0.7,
         },
         {
@@ -287,6 +324,10 @@ ${ragContext}`;
 
       // Check if the model wants to call tools
       if (msg.tool_calls && msg.tool_calls.length > 0) {
+        if (finalAnswer || greetingOnly) {
+          console.error('OpenRouter returned tool calls despite tool_choice=none');
+          return null;
+        }
         // Add the assistant message with tool calls to the conversation
         fullMessages.push(msg);
 
@@ -326,11 +367,11 @@ ${ragContext}`;
       return null;
     } catch (err) {
       console.error(`OpenRouter error (iteration ${i}):`, err.message);
-      if (i === MAX_ITERATIONS - 1) return null;
+      if (i === MAX_TOOL_ROUNDS) return null;
     }
   }
 
-  return 'hmm that got a bit complicated, can you ask me again? 🙈';
+  return null;
 }
 
 async function generateCompanionResponse(userMessage, db, conversationId, senderId, options = {}) {
@@ -515,7 +556,7 @@ async function generateCompanionResponse(userMessage, db, conversationId, sender
   }
 
   // Try RAG context
-  const ragContext = await queryRAGContext(userMessage, db);
+  const ragContext = isGreetingOnly(userMessage) ? '' : await queryRAGContext(userMessage, db);
 
   // Call OpenRouter with tools
   const response = await callOpenRouter(

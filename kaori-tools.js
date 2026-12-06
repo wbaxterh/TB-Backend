@@ -48,7 +48,10 @@ const TOOL_DEFINITIONS = [
         type: 'object',
         properties: {
           search: { type: 'string', description: 'Trick name or keyword' },
-          category: { type: 'string', description: 'Trick category (e.g. "flatground", "rail")' },
+          category: {
+            type: 'string',
+            description: 'Sport category, e.g. "Snowboarding" or "Skateboarding"',
+          },
           difficulty: { type: 'string', description: 'Difficulty level' },
         },
       },
@@ -483,24 +486,52 @@ async function searchTrickipedia(args, db) {
   try {
     const query = {};
 
-    if (args.category) query.category = args.category;
+    const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (args.category) {
+      query.category = { $regex: `^${escapeRegex(args.category.trim())}$`, $options: 'i' };
+    }
     if (args.difficulty) query.difficulty = args.difficulty;
-    if (args.search) {
-      // Match name, description, AND aliases so "back one" / "backspin" still
-      // find "Backside 180". Aliases are a real field on the trick docs.
-      query.$or = [
-        { name: { $regex: args.search, $options: 'i' } },
-        { aliases: { $regex: args.search, $options: 'i' } },
-        { description: { $regex: args.search, $options: 'i' } },
+    const search = (args.search || '').trim();
+    let searches = [query];
+    if (search) {
+      // Search text is literal, including parentheses in canonical trick names.
+      // Allow rider shorthand such as "fs360" to match the stored alias "FS 360".
+      const pattern = search
+        .replace(/([a-z])(\d)/gi, '$1 $2')
+        .replace(/(\d)([a-z])/gi, '$1 $2')
+        .split(/\s+/)
+        .map(escapeRegex)
+        .join('\\s*');
+      const match = (regex) => ({ $regex: regex, $options: 'i' });
+      // Exact names/aliases (including sport-qualified names) must be selected
+      // before the five-result cap can fill up with incidental descriptions.
+      searches = [
+        {
+          ...query,
+          $or: [
+            { name: match(`^${pattern}(?:\\s+\\([^)]*\\))?$`) },
+            { aliases: match(`^${pattern}$`) },
+          ],
+        },
+        { ...query, $or: [{ name: match(pattern) }, { aliases: match(pattern) }] },
+        { ...query, description: match(pattern) },
       ];
     }
 
-    const tricks = await db
-      .collection('trickipedia')
-      .find(query)
-      .sort({ name: 1 })
-      .limit(5)
-      .toArray();
+    const tricks = [];
+    for (const searchQuery of searches) {
+      if (tricks.length === 5) break;
+      const batch = await db
+        .collection('trickipedia')
+        .find({
+          ...searchQuery,
+          ...(tricks.length ? { _id: { $nin: tricks.map((trick) => trick._id) } } : {}),
+        })
+        .sort({ name: 1, _id: 1 })
+        .limit(5 - tricks.length)
+        .toArray();
+      tricks.push(...batch);
+    }
 
     if (tricks.length === 0) {
       return { results: [], message: 'No tricks found matching that search' };
