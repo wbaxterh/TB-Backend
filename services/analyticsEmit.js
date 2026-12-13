@@ -1,3 +1,4 @@
+const { signupTouch } = require('./signupTouch');
 const crypto = require('node:crypto');
 const { normalizeEvent } = require('./analyticsContracts');
 
@@ -13,7 +14,7 @@ function platformFromRequest(req) {
 
 // Records an analytics event server-side. Never throws: analytics must not
 // change the outcome of the request that produced it.
-async function emitServerEvent(db, { name, userId, properties = {}, req, platform }) {
+async function emitServerEvent(db, { name, userId, properties = {}, req, platform, attribution }) {
   try {
     const doc = normalizeEvent(
       {
@@ -21,7 +22,7 @@ async function emitServerEvent(db, { name, userId, properties = {}, req, platfor
         eventId: crypto.randomUUID(),
         occurredAt: new Date().toISOString(),
         properties,
-        source: { origin: 'server' },
+        ...signupTouch(attribution),
       },
       {
         userId: userId ? String(userId) : null,
