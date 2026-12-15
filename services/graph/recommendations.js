@@ -1,4 +1,5 @@
 const { ObjectId } = require('mongodb');
+const { catalogResolver, completedQuery } = require('./progression');
 
 const projection = {
   name: 1,
@@ -59,45 +60,33 @@ async function mongoRecommendations(db, riderId, sport, limit) {
   const landedPersonal = personalIds.length
     ? await db
         .collection('tricks')
-        .find({ _id: { $in: personalIds }, checked: 'Landed' })
+        .find({ _id: { $in: personalIds }, checked: completedQuery })
         .toArray()
     : [];
-  const landedNames = new Set(
+  const all = await db.collection('trickipedia').find({}).project(projection).toArray();
+  const resolve = catalogResolver(all);
+  const landed = new Set(
     landedPersonal
-      .map((item) =>
-        String(item.name || '')
-          .trim()
-          .toLowerCase(),
-      )
-      .filter(Boolean),
+      .map(resolve)
+      .filter(Boolean)
+      .map((item) => String(item._id)),
   );
-  const query = {};
-  if (sport) query.$or = [{ sportTypes: sport }, { category: sport }];
-  const catalog = await db.collection('trickipedia').find(query).project(projection).toArray();
+  const catalog = sport
+    ? all.filter((item) =>
+        [item.category, ...(item.sportTypes || [])].some(
+          (value) => value?.toLowerCase() === sport.toLowerCase(),
+        ),
+      )
+    : all;
   const catalogById = new Map(catalog.map((item) => [String(item._id), item]));
   const candidates = new Map();
 
   for (const trick of catalog) {
-    if (
-      !landedNames.has(
-        String(trick.name || '')
-          .trim()
-          .toLowerCase(),
-      )
-    )
-      continue;
+    if (!landed.has(String(trick._id))) continue;
     for (const edge of trick.progression?.nextSteps || []) {
       if (!['reviewed', 'published'].includes(edge.research?.status)) continue;
       const candidate = catalogById.get(String(edge.trickId));
-      if (
-        !candidate ||
-        landedNames.has(
-          String(candidate.name || '')
-            .trim()
-            .toLowerCase(),
-        )
-      )
-        continue;
+      if (!candidate || landed.has(String(candidate._id))) continue;
       const current = candidates.get(String(candidate._id)) || { trick: candidate, score: 0 };
       current.score += 2;
       candidates.set(String(candidate._id), current);
@@ -106,17 +95,11 @@ async function mongoRecommendations(db, riderId, sport, limit) {
 
   if (!candidates.size) {
     for (const trick of catalog
-      .filter((item) => /beginner|easy/i.test(item.difficulty || ''))
+      .filter(
+        (item) => !landed.has(String(item._id)) && /beginner|easy/i.test(item.difficulty || ''),
+      )
       .slice(0, limit)) {
-      if (
-        !landedNames.has(
-          String(trick.name || '')
-            .trim()
-            .toLowerCase(),
-        )
-      ) {
-        candidates.set(String(trick._id), { trick, score: 1 });
-      }
+      candidates.set(String(trick._id), { trick, score: 1 });
     }
   }
   return [...candidates.values()]

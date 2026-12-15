@@ -8,6 +8,9 @@ async function withServer(callback, { fail = false } = {}) {
   const capture = {};
   const collection = {
     async createIndex() {},
+    async findOne() {
+      return capture.spot;
+    },
     find(query, options) {
       capture.query = query;
       capture.options = options;
@@ -45,6 +48,25 @@ async function withServer(callback, { fail = false } = {}) {
   }
 }
 
+test('detail and media fail closed on missing or conflicting publication flags', async () => {
+  await withServer(async (base, capture) => {
+    const url = `${base}/123456789012345678901234`;
+    for (const spot of [
+      { approvalStatus: 'approved' },
+      { approvalStatus: 'approved', isPublic: false },
+      { approvalStatus: 'pending', isPublic: true },
+      { isPublic: true },
+    ]) {
+      capture.spot = spot;
+      for (const suffix of ['', '/photos', '/places-info']) {
+        assert.equal((await fetch(url + suffix)).status, 404);
+      }
+    }
+    capture.spot = { approvalStatus: 'approved', isPublic: true };
+    assert.equal((await fetch(url)).status, 200);
+  });
+});
+
 test('v2 pins have the web envelope, public filters and bounded projection', async () => {
   await withServer(async (base, capture) => {
     const response = await fetch(
@@ -59,6 +81,7 @@ test('v2 pins have the web envelope, public filters and bounded projection', asy
     assert.equal(capture.options.maxTimeMS, 3000);
     assert.equal(capture.options.projection.description, undefined);
     assert.equal(capture.query.approvalStatus, 'approved');
+    assert.equal(capture.query.isPublic, true);
     assert.equal(capture.query.sportTypes, 'skateboarding');
     assert.equal(capture.query.country, 'US');
     assert.deepEqual(capture.query.latitude, { $gte: 32, $lte: 34, $type: 'number' });
@@ -90,6 +113,7 @@ test('low zoom uses bounded clusters and antimeridian/public filters', async () 
     assert.equal((await response.json()).type, 'clusters');
     const match = capture.pipeline[0].$match;
     assert.equal(match.approvalStatus, 'approved');
+    assert.equal(match.isPublic, true);
     assert.equal(match.sportTypes, 'surfing');
     assert.equal(match.country, 'NZ');
     assert.deepEqual(match.$and[0], {
@@ -108,6 +132,7 @@ test('browse-summary resolves before the ID route and applies matching filters',
     assert.deepEqual(await response.json(), { groups: [] });
     assert.deepEqual(capture.pipeline[0].$match, {
       approvalStatus: 'approved',
+      isPublic: true,
       country: 'US',
       sportTypes: 'bmx',
       $and: [{ category: 'street' }],

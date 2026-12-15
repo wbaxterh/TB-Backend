@@ -21,12 +21,10 @@ async function projectTrick(db, graph, sourceId) {
       updatedAt: new Date(trick.updatedAt || trick.createdAt || Date.now()).toISOString(),
     },
   );
-  await graph.run(
-    'MATCH (t:Trick {sourceId: $sourceId})-[r:PREREQUISITE_OF|NEXT_STEP]->() DELETE r',
-    {
-      sourceId,
-    },
-  );
+  await graph.run('MATCH (t:Trick {sourceId: $sourceId})-[r:NEXT_STEP]->() DELETE r', { sourceId });
+  await graph.run('MATCH (t:Trick {sourceId: $sourceId})<-[r:PREREQUISITE_OF]-() DELETE r', {
+    sourceId,
+  });
   for (const edge of (trick.progression?.nextSteps || []).filter(visibleEdge)) {
     await graph.run(
       `MATCH (from:Trick {sourceId: $sourceId})

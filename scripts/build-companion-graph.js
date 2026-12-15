@@ -2,6 +2,8 @@
 require('dotenv').config();
 
 const crypto = require('crypto');
+const { PUBLIC_SPOT, PUBLIC_RIDER, PUBLIC_FILM } = require('../services/publicKnowledge');
+const { visibleEdge } = require('../services/graph/projector');
 const { MongoClient, ObjectId } = require('mongodb');
 const { EDGE_COLLECTION } = require('../companion-graph/graph');
 const { normalizeIdentityPart } = require('../services/riders/editorialRider');
@@ -51,9 +53,23 @@ function mentions(text, name) {
 async function buildEdges(db) {
   const [tricks, films, riders, history, trickVectors] = await Promise.all([
     db.collection('trickipedia').find({}).toArray(),
-    db.collection('couch_videos').find({ isPublished: true, type: 'film' }).toArray(),
-    db.collection('riders').find({ reviewStatus: 'published' }).toArray(),
-    db.collection('spot_trick_history').find({}).toArray(),
+    db.collection('couch_videos').find(PUBLIC_FILM).toArray(),
+    db.collection('riders').find(PUBLIC_RIDER).toArray(),
+    db
+      .collection('spot_trick_history')
+      .aggregate([
+        {
+          $lookup: {
+            from: 'spots',
+            localField: 'spotId',
+            foreignField: '_id',
+            pipeline: [{ $match: PUBLIC_SPOT }, { $project: { _id: 1 } }],
+            as: 'visibleSpots',
+          },
+        },
+        { $match: { 'visibleSpots.0': { $exists: true } } },
+      ])
+      .toArray(),
     db
       .collection(process.env.KAORI_RAG_COLLECTION || 'kaori_knowledge_chunks')
       .find({ sourceType: 'trick' })
@@ -86,6 +102,7 @@ async function buildEdges(db) {
   for (const trick of tricks) {
     const to = { type: 'Trick', id: String(trick._id), label: trick.name };
     for (const item of trick.progression?.prerequisites || []) {
+      if (!visibleEdge(item)) continue;
       const prerequisite = trickById.get(String(referencedId(item)));
       if (!prerequisite) continue;
       edges.push(
@@ -175,6 +192,7 @@ async function buildEdges(db) {
     }
   }
 
+  const publishedFilmIds = new Set(films.map((film) => String(film._id)));
   for (const rider of riders) {
     for (const signature of rider.signatureTricks || []) {
       const name = typeof signature === 'string' ? signature : signature.name;
@@ -190,7 +208,7 @@ async function buildEdges(db) {
       );
     }
     for (const credit of rider.couchCredits || []) {
-      if (!ObjectId.isValid(String(credit.filmId))) continue;
+      if (!publishedFilmIds.has(String(credit.filmId))) continue;
       edges.push(
         edge(
           { type: 'Rider', id: String(rider._id), label: rider.canonicalName },

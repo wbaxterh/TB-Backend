@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const { PUBLIC_SPOT } = require('../services/publicKnowledge');
 const auth = require('../middleware/auth');
 const ObjectId = require('mongodb').ObjectId;
 
@@ -104,7 +105,7 @@ module.exports = (db) => {
     const spotMap = {};
     if (spotIds.length > 0) {
       const spots = await spotsCollection
-        .find({ _id: { $in: spotIds.map((id) => new ObjectId(id)) } })
+        .find({ ...PUBLIC_SPOT, _id: { $in: spotIds.map((id) => new ObjectId(id)) } })
         .project({ name: 1, city: 1, state: 1, imageURL: 1, category: 1 })
         .toArray();
       spots.forEach((s) => {
@@ -467,7 +468,7 @@ module.exports = (db) => {
       if (post.spotId) {
         try {
           const spot = await spotsCollection.findOne(
-            { _id: new ObjectId(post.spotId) },
+            { ...PUBLIC_SPOT, _id: new ObjectId(post.spotId) },
             { projection: { name: 1, city: 1, state: 1 } },
           );
           if (spot) enrichedPost.spot = spot;

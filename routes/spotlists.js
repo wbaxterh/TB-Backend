@@ -1,4 +1,5 @@
 const express = require('express');
+const { canReadSpot } = require('../services/publicKnowledge');
 const Joi = require('joi');
 const { ObjectId } = require('mongodb');
 const validateWith = require('../middleware/validation');
@@ -353,7 +354,9 @@ module.exports = (db) => {
       }
 
       // Get all spots in the list
-      const spots = await spotsCollection.find({ _id: { $in: spotList.spotIds } }).toArray();
+      const spots = (
+        await spotsCollection.find({ _id: { $in: spotList.spotIds } }).toArray()
+      ).filter((spot) => canReadSpot(spot, req.user));
 
       res.status(200).json(spots);
     } catch (error) {
