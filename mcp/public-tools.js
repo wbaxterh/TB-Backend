@@ -1,4 +1,5 @@
 const { ObjectId } = require('mongodb');
+const { PUBLIC_SPOT } = require('../services/publicKnowledge');
 const escapeRegex = require('../utils/escapeRegex');
 const { TOOL_DEFINITIONS, executeToolCall } = require('../kaori-tools');
 
@@ -77,7 +78,7 @@ async function getSpot(args, db) {
   const spot = await db
     .collection('spots')
     .findOne(
-      { _id: new ObjectId(args.id), approvalStatus: 'approved' },
+      { _id: new ObjectId(args.id), ...PUBLIC_SPOT },
       { projection: { userId: 0, userPhotos: 0, submittedBy: 0, submittedAt: 0 } },
     );
   if (!spot) throw new Error('Spot not found');

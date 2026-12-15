@@ -3,6 +3,7 @@
  * Famous tricks done at spots — user submitted + curated
  */
 const express = require('express');
+const { PUBLIC_SPOT } = require('../services/publicKnowledge');
 const auth = require('../middleware/auth');
 const escapeRegex = require('../utils/escapeRegex');
 const { ObjectId } = require('mongodb');
@@ -18,6 +19,13 @@ module.exports = (db) => {
   router.get('/:spotId', async (req, res) => {
     try {
       const { spotId } = req.params;
+      if (
+        !ObjectId.isValid(spotId) ||
+        !(await db
+          .collection('spots')
+          .findOne({ ...PUBLIC_SPOT, _id: new ObjectId(spotId) }, { projection: { _id: 1 } }))
+      )
+        return res.status(404).json({ error: 'Spot not found' });
       const { sort = 'year', page = 1, limit = 20 } = req.query;
       const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);
       const sortObj = sort === 'upvotes' ? { upvotes: -1 } : { year: -1, createdAt: -1 };
@@ -51,6 +59,10 @@ module.exports = (db) => {
       const { page = 1, limit = 20 } = req.query;
       const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);
       const query = { skaterName: { $regex: new RegExp(escapeRegex(skaterName), 'i') } };
+      const ids = await col().distinct('spotId', query);
+      query.spotId = {
+        $in: await db.collection('spots').distinct('_id', { ...PUBLIC_SPOT, _id: { $in: ids } }),
+      };
 
       const [tricks, total] = await Promise.all([
         col().find(query).sort({ year: -1 }).skip(skip).limit(parseInt(limit, 10)).toArray(),

@@ -28,10 +28,11 @@ async function ensureVectorIndex(db, collection) {
 async function indexSource(db, target, source) {
   const existing = await target
     .find({ sourceType: source.sourceType })
-    .project({ sourceId: 1, contentHash: 1, embeddingModel: 1 })
+    .project({ sourceId: 1, contentHash: 1, embeddingModel: 1, sport: 1, webUrl: 1, title: 1 })
     .toArray();
   const existingById = new Map(existing.map((doc) => [doc.sourceId, doc]));
   const documents = [];
+  const metadata = [];
   const validIds = [];
   const cursor = db.collection(source.collection).find(source.query);
   for await (const raw of cursor) {
@@ -43,9 +44,27 @@ async function indexSource(db, target, source) {
       (current?.contentHash !== doc.contentHash || current?.embeddingModel !== MODEL)
     ) {
       documents.push(doc);
+    } else if (
+      current &&
+      (current.webUrl !== doc.webUrl || current.sport !== doc.sport || current.title !== doc.title)
+    ) {
+      // Routing and label changes do not require a new embedding.
+      metadata.push({
+        updateOne: {
+          filter: {
+            sourceType: doc.sourceType,
+            sourceId: doc.sourceId,
+            contentHash: doc.contentHash,
+          },
+          update: { $set: { sport: doc.sport, webUrl: doc.webUrl, title: doc.title } },
+        },
+      });
     }
   }
 
+  for (let offset = 0; offset < metadata.length; offset += 500) {
+    await target.bulkWrite(metadata.slice(offset, offset + 500), { ordered: false });
+  }
   let indexed = 0;
   // Four keeps peak ONNX memory safe on the production t2.micro while still
   // amortizing tokenizer/model overhead. Operators on larger hosts can raise it.
@@ -74,7 +93,7 @@ async function indexSource(db, target, source) {
     sourceType: source.sourceType,
     sourceId: { $nin: validIds },
   });
-  return { indexed, deleted: deleted.deletedCount };
+  return { indexed, metadataUpdates: metadata.length, deleted: deleted.deletedCount };
 }
 
 async function main() {
