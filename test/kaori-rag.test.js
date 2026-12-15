@@ -30,8 +30,22 @@ test('knowledge documents have stable identity, content, and hashes', () => {
 test('all Phase 2 knowledge sources are configured', () => {
   assert.deepEqual(
     SOURCES.map((source) => source.sourceType),
-    ['trick', 'film', 'spot', 'event', 'rider'],
+    ['trick', 'film', 'spot', 'event', 'rider', 'external_article'],
   );
+});
+
+test('external knowledge uses approved articles and keeps attribution', () => {
+  const source = SOURCES.find((entry) => entry.sourceType === 'external_article');
+  assert.deepEqual(source.query, { reviewStatus: 'approved' });
+  const article = source.transform({
+    _id: 'a',
+    title: 'New park',
+    sourceName: 'Park District',
+    canonicalUrl: 'https://example.org/news',
+    sports: ['skateboarding'],
+  });
+  assert.equal(article.webUrl, 'https://example.org/news');
+  assert.match(article.content, /Park District/);
 });
 
 test('hybrid retrieval keeps meaningful platform search terms', () => {

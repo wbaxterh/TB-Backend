@@ -1,5 +1,10 @@
 const crypto = require('crypto');
-const { PUBLIC_SPOT, PUBLIC_RIDER, PUBLIC_FILM } = require('../services/publicKnowledge');
+const {
+  PUBLIC_SPOT,
+  PUBLIC_RIDER,
+  PUBLIC_FILM,
+  PUBLIC_ARTICLE,
+} = require('../services/publicKnowledge');
 
 const BASE_URL = process.env.FRONTEND_URL || 'https://thetrickbook.com';
 
@@ -136,6 +141,16 @@ function riderDocument(doc) {
   );
 }
 
+function externalKnowledgeDocument(doc) {
+  return makeDocument(
+    'external_article',
+    doc,
+    doc.title,
+    [doc.summary, doc.sourceName, doc.sports, doc.publishedAt],
+    doc.canonicalUrl,
+  );
+}
+
 const SOURCES = [
   { collection: 'trickipedia', sourceType: 'trick', query: {}, transform: trickDocument },
   {
@@ -147,6 +162,12 @@ const SOURCES = [
   { collection: 'spots', sourceType: 'spot', query: PUBLIC_SPOT, transform: spotDocument },
   { collection: 'events', sourceType: 'event', query: {}, transform: eventDocument },
   { collection: 'riders', sourceType: 'rider', query: PUBLIC_RIDER, transform: riderDocument },
+  {
+    collection: 'knowledge_source_items',
+    sourceType: 'external_article',
+    query: PUBLIC_ARTICLE,
+    transform: externalKnowledgeDocument,
+  },
 ];
 
 module.exports = { SOURCES, makeDocument };

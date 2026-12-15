@@ -3,6 +3,7 @@ const { ObjectId } = require('mongodb');
 const PUBLIC_SPOT = Object.freeze({ approvalStatus: 'approved', isPublic: true });
 const PUBLIC_RIDER = Object.freeze({ reviewStatus: 'published' });
 const PUBLIC_FILM = Object.freeze({ isPublished: true, type: 'film' });
+const PUBLIC_ARTICLE = Object.freeze({ reviewStatus: 'approved' });
 
 function canReadSpot(spot, requester) {
   if (!spot) return false;
@@ -19,6 +20,7 @@ async function visibleResults(db, results) {
     spot: ['spots', PUBLIC_SPOT],
     rider: ['riders', PUBLIC_RIDER],
     film: ['couch_videos', PUBLIC_FILM],
+    external_article: ['knowledge_source_items', PUBLIC_ARTICLE],
     event: ['events', {}],
     trick: ['trickipedia', {}],
   };
@@ -40,4 +42,11 @@ async function visibleResults(db, results) {
   return results.filter((item) => allowed.has(`${item.sourceType}:${item.sourceId}`));
 }
 
-module.exports = { PUBLIC_SPOT, PUBLIC_RIDER, PUBLIC_FILM, canReadSpot, visibleResults };
+module.exports = {
+  PUBLIC_SPOT,
+  PUBLIC_RIDER,
+  PUBLIC_FILM,
+  PUBLIC_ARTICLE,
+  canReadSpot,
+  visibleResults,
+};
