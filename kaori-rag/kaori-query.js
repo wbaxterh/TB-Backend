@@ -32,40 +32,59 @@ function querySourceTypes(query) {
   if (/\b(films?|movies?|videos?|parts?)\b/.test(value)) return ['film'];
   if (/\b(spots?|parks?|resorts?|breaks?)\b/.test(value)) return ['spot'];
   if (/\b(events?|contests?|competitions?|jams?)\b/.test(value)) return ['event'];
-  if (/\b(tricks?|learn|teach|how to)\b/.test(value)) return ['trick'];
+  if (/\b(tricks?|tutorials?|learn|teach|how to)\b/.test(value)) return ['trick'];
   if (/\b(riders?|athletes?|skaters?|snowboarders?|surfers?)\b/.test(value)) return ['rider'];
   return [];
 }
 
 async function keywordSearch(collection, query, limit, sourceTypes = []) {
-  const terms = queryTerms(query);
+  const allTerms = queryTerms(query).slice(0, 12);
+  const specific = allTerms.filter(
+    (term) => !querySourceTypes(term).some((type) => sourceTypes.includes(type)),
+  );
+  const terms = specific.length ? specific : allTerms;
   if (!terms.length) return [];
+  const queryWords = String(query)
+    .toLowerCase()
+    .match(/[a-z0-9]+/g)
+    .join(' ');
   const patterns = terms.map(
     (term) => new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
   );
   // Query each term independently so a common word (for example "snowboard")
   // cannot crowd a rider/title name out of the candidate window.
-  const batches = await Promise.all(
-    patterns.map((pattern) =>
-      collection
-        .find({
-          ...(sourceTypes.length ? { sourceType: { $in: sourceTypes } } : {}),
-          $or: [{ title: pattern }, { content: pattern }],
-        })
-        .project({ _id: 0, embedding: 0, contentHash: 0, embeddingModel: 0 })
-        .limit(limit)
-        .toArray(),
-    ),
-  );
+  const find = (filter, count) =>
+    collection
+      .find({ ...(sourceTypes.length ? { sourceType: { $in: sourceTypes } } : {}), ...filter })
+      .project({ _id: 0, embedding: 0, contentHash: 0, embeddingModel: 0 })
+      .limit(count)
+      .toArray();
+  // Keep a separate title window: film credits can fill every content slot
+  // before the rider's own profile or the tutorial is encountered.
+  const batches = await Promise.all([
+    find({ title: { $in: patterns } }, Math.max(25, limit * 5)),
+    ...patterns.map((pattern) => find({ $or: [{ title: pattern }, { content: pattern }] }, limit)),
+  ]);
   const unique = new Map();
   for (const result of batches.flat()) {
     unique.set(`${result.sourceType}:${result.sourceId}`, result);
   }
   return [...unique.values()]
     .map((result) => {
-      const haystack = `${result.title || ''} ${result.content || ''}`.toLowerCase();
+      const title =
+        String(result.title || '')
+          .toLowerCase()
+          .match(/[a-z0-9]+/g) || [];
+      const haystack =
+        `${result.title || ''} ${result.content || ''} ${result.sport || ''}`.toLowerCase();
       const matches = terms.filter((term) => haystack.includes(term)).length;
-      return { ...result, score: 1 + matches / terms.length };
+      const titleMatches = terms.filter((term) => title.includes(term)).length;
+      const exact = titleMatches && ` ${queryWords} `.includes(` ${title.join(' ')} `);
+      const phrase = terms.length > 1 && haystack.includes(terms.join(' '));
+      return {
+        ...result,
+        score: 1 + (matches + titleMatches) / terms.length + (exact ? 1 : 0) + (phrase ? 0.75 : 0),
+      };
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
@@ -75,7 +94,7 @@ async function search(db, query, limit = 5) {
   if (!db || !query || process.env.KAORI_RAG_ENABLED === 'false') return [];
   const collection = db.collection(COLLECTION);
   const sourceTypes = querySourceTypes(query);
-  const keywordsPromise = keywordSearch(collection, query, limit, sourceTypes);
+  const keywordsPromise = keywordSearch(collection, query, limit * 2, sourceTypes);
   const queryVector = await embed(query);
   const vectorResults = await collection
     .aggregate([
@@ -118,4 +137,4 @@ async function search(db, query, limit = 5) {
   return (await visibleResults(db, [...combined.values()])).slice(0, limit);
 }
 
-module.exports = { COLLECTION, INDEX, querySourceTypes, queryTerms, search };
+module.exports = { COLLECTION, INDEX, querySourceTypes, queryTerms, keywordSearch, search };
