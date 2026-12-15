@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const { PUBLIC_SPOT } = require('../services/publicKnowledge');
 const Joi = require('joi');
 const auth = require('../middleware/auth');
 const { ObjectId } = require('mongodb');
@@ -95,6 +96,14 @@ module.exports = (db) => {
     }
 
     try {
+      if (
+        !(await spotsCollection.findOne(
+          { ...PUBLIC_SPOT, _id: new ObjectId(spotId) },
+          { projection: { _id: 1 } },
+        ))
+      ) {
+        return res.status(404).json({ error: 'Spot not found' });
+      }
       // Build sort options
       const sortOptions = {};
       if (sort === 'rating') sortOptions.rating = -1;
@@ -404,7 +413,7 @@ module.exports = (db) => {
       // Get spot info for each review
       const spotIds = reviews.map((r) => new ObjectId(r.spotId));
       const spots = await spotsCollection
-        .find({ _id: { $in: spotIds } })
+        .find({ ...PUBLIC_SPOT, _id: { $in: spotIds } })
         .project({ name: 1, city: 1, state: 1, imageURL: 1 })
         .toArray();
 
@@ -413,10 +422,12 @@ module.exports = (db) => {
         spotMap[s._id.toString()] = s;
       });
 
-      const reviewsWithSpots = reviews.map((r) => ({
-        ...r,
-        spot: spotMap[r.spotId] || { name: 'Unknown Spot' },
-      }));
+      const reviewsWithSpots = reviews
+        .filter((r) => spotMap[r.spotId])
+        .map((r) => ({
+          ...r,
+          spot: spotMap[r.spotId] || { name: 'Unknown Spot' },
+        }));
 
       res.json({
         reviews: reviewsWithSpots,

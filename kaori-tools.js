@@ -1,4 +1,6 @@
 const { ObjectId, DBRef } = require('mongodb');
+const { PUBLIC_SPOT } = require('./services/publicKnowledge');
+const { isComplete } = require('./services/graph/progression');
 const KNOWLEDGE = require('./kaori-knowledge.json');
 const companionGraph = require('./companion-graph/graph');
 
@@ -296,7 +298,7 @@ const TOOL_DEFINITIONS = [
 
 async function searchSpots(args, db) {
   try {
-    const query = { approvalStatus: 'approved' };
+    const query = { ...PUBLIC_SPOT };
 
     if (args.query) {
       query.name = { $regex: args.query, $options: 'i' };
@@ -621,7 +623,7 @@ async function completedTrickNames(db, senderId) {
     .project({ name: 1, checked: 1 })
     .toArray();
   for (const t of userTricks) {
-    if ((t.checked === 'Complete' || t.checked === true) && t.name) {
+    if (isComplete(t.checked) && t.name) {
       names.add(t.name.toLowerCase());
     }
   }
@@ -734,9 +736,7 @@ async function getUserTricklists(db, senderId) {
           status: found?.checked || t.checked || 'To Do',
         };
       });
-      const completed = resolvedTricks.filter(
-        (t) => t.status === 'Complete' || t.status === true,
-      ).length;
+      const completed = resolvedTricks.filter((t) => isComplete(t.status)).length;
       return {
         id: tl._id.toString(),
         name: tl.name,

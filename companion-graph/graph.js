@@ -1,4 +1,5 @@
 const { ObjectId } = require('mongodb');
+const { PUBLIC_SPOT } = require('../services/publicKnowledge');
 
 const EDGE_COLLECTION = process.env.COMPANION_GRAPH_COLLECTION || 'companion_graph_edges';
 const WEB_BASE = 'https://thetrickbook.com';
@@ -32,8 +33,10 @@ async function findSpot(db, name) {
   const exact = new RegExp(`^${escapeRegex(name)}$`, 'i');
   const partial = new RegExp(escapeRegex(name), 'i');
   return (
-    (await db.collection('spots').findOne({ $or: [{ name: exact }, { aliases: exact }] })) ||
-    db.collection('spots').findOne({ $or: [{ name: partial }, { city: partial }] })
+    (await db
+      .collection('spots')
+      .findOne({ ...PUBLIC_SPOT, $or: [{ name: exact }, { aliases: exact }] })) ||
+    db.collection('spots').findOne({ ...PUBLIC_SPOT, $or: [{ name: partial }, { city: partial }] })
   );
 }
 

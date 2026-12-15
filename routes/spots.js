@@ -5,6 +5,7 @@ const { ObjectId } = require('mongodb');
 const validateWith = require('../middleware/validation');
 const auth = require('../middleware/auth');
 const authAdmin = require('../middleware/authAdmin');
+const { PUBLIC_SPOT, canReadSpot } = require('../services/publicKnowledge');
 
 // Returns the { userId, role } from a valid x-auth-token if present, else null.
 // Used by public routes that reveal extra data (e.g. a private spot) to its owner.
@@ -456,7 +457,7 @@ module.exports = (db) => {
       const { sportType, category, country } = req.query;
       const mapRequest = parseMapRequest(req.query);
 
-      const query = { approvalStatus: 'approved' };
+      const query = { ...PUBLIC_SPOT };
       const andConditions = [];
 
       if (mapRequest.bounds) {
@@ -581,7 +582,7 @@ module.exports = (db) => {
   router.get('/browse-summary', async (req, res) => {
     try {
       const { sportType, category, country } = req.query;
-      const query = { approvalStatus: 'approved' };
+      const query = { ...PUBLIC_SPOT };
       if (sportType && sportType !== 'all') query.sportTypes = sportType;
       if (country && country !== 'all') query.country = country;
       const conditions = categoryConditions(category);
@@ -622,7 +623,7 @@ module.exports = (db) => {
       const { sportType, category, q, country } = req.query;
 
       // Only return approved public spots for public API
-      const query = { approvalStatus: 'approved' };
+      const query = { ...PUBLIC_SPOT };
 
       // Filter by country
       if (country && country !== 'all') {
@@ -745,7 +746,7 @@ module.exports = (db) => {
       const skip = (page - 1) * limit;
 
       // Only search approved spots for public API
-      const query = { approvalStatus: 'approved' };
+      const query = { ...PUBLIC_SPOT };
 
       // Text search on name
       if (q) {
@@ -854,7 +855,9 @@ module.exports = (db) => {
       const ids = (list?.spotIds || []).slice().reverse(); // newest saved first
       const total = ids.length;
       const pageIds = ids.slice(page * limit, page * limit + limit);
-      const found = await spotsCollection.find({ _id: { $in: pageIds } }).toArray();
+      const found = (await spotsCollection.find({ _id: { $in: pageIds } }).toArray()).filter(
+        (spot) => canReadSpot(spot, req.user),
+      );
       // Preserve saved order
       const byId = new Map(found.map((s) => [String(s._id), s]));
       const spots = pageIds.map((sid) => byId.get(String(sid))).filter(Boolean);
@@ -882,18 +885,8 @@ module.exports = (db) => {
     }
     try {
       const spot = await spotsCollection.findOne({ _id: new ObjectId(id) });
-      if (!spot) {
+      if (!canReadSpot(spot, optionalUser(req))) {
         return res.status(404).json({ error: 'Spot not found' });
-      }
-      // Approved spots are public; private/pending/rejected are visible only to
-      // the owner or an admin.
-      if (spot.approvalStatus && spot.approvalStatus !== 'approved') {
-        const requester = optionalUser(req);
-        const isOwner =
-          requester && spot.userId && String(spot.userId) === String(requester.userId);
-        if (!isOwner && requester?.role !== 'admin') {
-          return res.status(404).json({ error: 'Spot not found' });
-        }
       }
       // Hide community-reported photos from the public response.
       if (Array.isArray(spot.userPhotos)) {
@@ -940,6 +933,14 @@ module.exports = (db) => {
 
     // Build update object with only provided fields
     const updateFields = {};
+    if (req.body.isPublic === false) {
+      updateFields.isPublic = false;
+      updateFields.approvalStatus = 'private';
+    } else if (req.body.isPublic === true && existing.isPublic !== true && isOwner) {
+      updateFields.isPublic = true;
+      updateFields.approvalStatus = 'pending';
+      updateFields.submittedAt = new Date();
+    }
     if (name !== undefined) updateFields.name = name;
     if (latitude !== undefined) updateFields.latitude = latitude;
     if (longitude !== undefined) updateFields.longitude = longitude;
@@ -1118,7 +1119,7 @@ module.exports = (db) => {
     }
     try {
       const spot = await spotsCollection.findOne({ _id: new ObjectId(id) });
-      if (!spot) {
+      if (!canReadSpot(spot, req.user)) {
         return res.status(404).json({ error: 'Spot not found' });
       }
       // Ensure the default saved list exists (atomic upsert; spotIds untouched here).
@@ -1177,7 +1178,7 @@ module.exports = (db) => {
 
     try {
       const spot = await spotsCollection.findOne({ _id: new ObjectId(id) });
-      if (!spot) {
+      if (!canReadSpot(spot, optionalUser(req))) {
         return res.status(404).json({ error: 'Spot not found' });
       }
 
@@ -1246,7 +1247,7 @@ module.exports = (db) => {
 
     try {
       const spot = await spotsCollection.findOne({ _id: new ObjectId(id) });
-      if (!spot) {
+      if (!canReadSpot(spot, optionalUser(req))) {
         return res.status(404).json({ error: 'Spot not found' });
       }
 

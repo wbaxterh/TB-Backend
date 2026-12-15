@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { PUBLIC_SPOT, PUBLIC_RIDER, PUBLIC_FILM } = require('../services/publicKnowledge');
 
 const BASE_URL = process.env.FRONTEND_URL || 'https://thetrickbook.com';
 
@@ -16,13 +17,21 @@ function slug(doc) {
 
 function makeDocument(sourceType, doc, title, parts, webUrl) {
   const content = clean([title, ...parts]);
+  const sport = clean([
+    doc.primarySport,
+    doc.sports,
+    doc.sport,
+    doc.sportType,
+    doc.sportTypes,
+    doc.category,
+  ]);
   return {
     sourceType,
     sourceId: String(doc._id),
     title: title || sourceType,
     content,
     webUrl,
-    sport: clean([doc.sport, doc.sportType, doc.sportTypes, doc.category]),
+    sport,
     contentHash: crypto.createHash('sha256').update(content).digest('hex'),
   };
 }
@@ -41,7 +50,7 @@ function trickDocument(doc) {
       doc.tips,
       doc.commonMistakes,
     ],
-    `${BASE_URL}/trickipedia/${doc.category || 'all'}/${slug(doc)}`,
+    `${BASE_URL}/trickipedia/${encodeURIComponent((doc.category || 'all').toLowerCase().replace(/\s+/g, '-'))}/${encodeURIComponent(slug(doc))}`,
   );
 }
 
@@ -65,6 +74,7 @@ function filmDocument(doc) {
 
 function spotDocument(doc) {
   const location = doc.location || {};
+  const state = String(doc.state || location.state || 'unknown').toLowerCase();
   return makeDocument(
     'spot',
     doc,
@@ -74,12 +84,15 @@ function spotDocument(doc) {
       doc.type,
       doc.features,
       doc.tags,
-      location.city,
-      location.state,
-      location.country,
+      doc.city || location.city,
+      doc.state || location.state,
+      doc.country || location.country,
+      doc.terrain,
+      doc.skillLevel,
+      doc.accessNotes,
       doc.address,
     ],
-    `${BASE_URL}/spots/${slug(doc)}`,
+    `${BASE_URL}/spots/${encodeURIComponent(state)}/${encodeURIComponent(slug(doc))}?id=${doc._id}`,
   );
 }
 
@@ -90,13 +103,15 @@ function eventDocument(doc) {
     doc.name || doc.title,
     [
       doc.description,
-      doc.sportTypes,
-      doc.eventType,
+      doc.sports || doc.sportTypes,
+      doc.eventKinds || doc.eventType,
       doc.venue,
       doc.city,
       doc.region,
       doc.country,
-      doc.startDate,
+      doc.startAt || doc.startDate,
+      doc.endAt,
+      doc.timezone,
     ],
     doc.webUrl || doc.url || `${BASE_URL}/events/${slug(doc)}`,
   );
@@ -106,8 +121,17 @@ function riderDocument(doc) {
   return makeDocument(
     'rider',
     doc,
-    doc.name || doc.displayName,
-    [doc.bio, doc.sports, doc.disciplines, doc.sponsors, doc.hometown, doc.country, doc.aliases],
+    doc.canonicalName || doc.name || doc.displayName,
+    [
+      doc.biography || doc.bio,
+      doc.primarySport || doc.sports,
+      doc.disciplines,
+      doc.sponsors,
+      doc.homeRegion || doc.hometown,
+      doc.nationality || doc.country,
+      doc.aliases,
+      doc.signatureTricks,
+    ],
     `${BASE_URL}/riders/${slug(doc)}`,
   );
 }
@@ -117,12 +141,12 @@ const SOURCES = [
   {
     collection: 'couch_videos',
     sourceType: 'film',
-    query: { isPublished: true, type: 'film' },
+    query: PUBLIC_FILM,
     transform: filmDocument,
   },
-  { collection: 'spots', sourceType: 'spot', query: {}, transform: spotDocument },
+  { collection: 'spots', sourceType: 'spot', query: PUBLIC_SPOT, transform: spotDocument },
   { collection: 'events', sourceType: 'event', query: {}, transform: eventDocument },
-  { collection: 'riders', sourceType: 'rider', query: {}, transform: riderDocument },
+  { collection: 'riders', sourceType: 'rider', query: PUBLIC_RIDER, transform: riderDocument },
 ];
 
 module.exports = { SOURCES, makeDocument };

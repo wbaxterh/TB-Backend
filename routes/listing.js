@@ -9,6 +9,8 @@ const _listingMapper = require('../mappers/listings');
 const ObjectId = require('mongodb').ObjectId;
 const { enqueueGraphEventBestEffort } = require('../services/graph/outbox');
 const getDbRefId = require('../utils/dbRefId');
+const { PUBLIC_SPOT } = require('../services/publicKnowledge');
+const { findCanonical, isComplete } = require('../services/graph/progression');
 
 module.exports = (db) => {
   const router = express.Router();
@@ -42,7 +44,7 @@ module.exports = (db) => {
     if (spotIds.length === 0) return tricks;
 
     const spots = await spotsCollection
-      .find({ _id: { $in: spotIds } })
+      .find({ ...PUBLIC_SPOT, _id: { $in: spotIds } })
       .project({ name: 1, city: 1, state: 1 })
       .toArray();
     const spotMap = {};
@@ -219,18 +221,10 @@ module.exports = (db) => {
     const update = { $set: { checked: req.body.checked, updatedAt: new Date() } };
     try {
       await trickCollection.findOneAndUpdate(filter2, update);
-      const personalTrick = await trickCollection.findOne(filter2, { projection: { name: 1 } });
-      const canonical = personalTrick?.name
-        ? await db.collection('trickipedia').findOne(
-            {
-              name: {
-                $regex: `^${personalTrick.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
-                $options: 'i',
-              },
-            },
-            { projection: { _id: 1, name: 1 } },
-          )
-        : null;
+      const personalTrick = await trickCollection.findOne(filter2, {
+        projection: { name: 1, trickipediaId: 1 },
+      });
+      const canonical = await findCanonical(db, personalTrick);
       if (canonical) {
         await enqueueGraphEventBestEffort(db, {
           type: 'rider.trick-status-changed',
@@ -241,7 +235,7 @@ module.exports = (db) => {
             riderId: String(req.user.userId),
             trickId: String(canonical._id),
             trickName: canonical.name,
-            landed: String(req.body.checked).toLowerCase() === 'landed',
+            landed: isComplete(req.body.checked),
           },
         });
       }
