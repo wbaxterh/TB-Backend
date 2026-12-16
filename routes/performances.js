@@ -16,6 +16,7 @@ const catalogs = {
 // A timestamp belongs to a specific cut. Never transfer it to a replacement or trailer.
 function present(row, { trick, rider, film, spot }) {
   if (!trick || !rider || !film || !spot) return null;
+  if (row.stance !== undefined && row.stance !== 'switch') return null;
   const { videoId, startSeconds, sourceUrl, verifiedAt } = row;
   if (
     !/^[\w-]{11}$/.test(videoId) ||
@@ -47,7 +48,7 @@ function present(row, { trick, rider, film, spot }) {
     videoId,
     sourceUrl,
     verifiedAt,
-    trick,
+    trick: row.stance === 'switch' ? { ...trick, name: `Switch ${trick.name}` } : trick,
     spot,
     rider: { slug: rider.slug, name: rider.canonicalName },
     film: { slug: film.slug, title: film.title },
