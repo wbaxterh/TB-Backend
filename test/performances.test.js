@@ -15,6 +15,12 @@ test('all four directions require current visibility, credit and the same review
     notes: 'internal',
   };
   for (const key of ['trick', 'rider', 'film', 'spot']) row[`${key}Id`] = new ObjectId();
+  const { validate } = require('../schemas');
+  assert.equal(validate('trick_performances', row).valid, true);
+  assert.equal(
+    validate('trick_performances', { ...row, riderId: String(row.riderId) }).valid,
+    false,
+  );
   const option = {
     access: 'free',
     isOfficialPublisher: true,
@@ -90,7 +96,12 @@ test('all four directions require current visibility, credit and the same review
     assert.equal(items[0].notes, undefined);
     assert.equal(items[0].rider.couchCredits, undefined);
   }
+  row.stance = 'switch';
+  const [switched] = await (await get('film')).json();
+  assert.equal(switched.trick.name, 'Switch Kickflip');
+  assert.equal(switched.trick.url, 'kickflip');
   for (const [doc, key, value] of [
+    [row, 'stance', 'unreviewed'],
     [row, 'reviewStatus', 'draft'],
     [docs.spots, 'isPublic', false],
     [docs.spots, 'approvalStatus', 'pending'],
