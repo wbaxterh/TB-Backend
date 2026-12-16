@@ -1,6 +1,23 @@
 // schemas/collections/community.js
 // Derived from the write sites listed under `writers`; see schemas/README.md.
 module.exports = {
+  event_ingest_runs: {
+    description: 'Per-connector outcomes and write counts for a non-preview event import.',
+    writers: ['services/events/ingest.js'],
+    jsonSchema: {
+      bsonType: 'object',
+      required: ['startedAt', 'finishedAt', 'health', 'perSource', 'fetched', 'upserted', 'dryRun'],
+      properties: {
+        startedAt: { bsonType: 'date' },
+        finishedAt: { bsonType: 'date' },
+        health: { bsonType: 'object' },
+        perSource: { bsonType: 'object' },
+        fetched: { bsonType: 'int' },
+        upserted: { bsonType: 'int' },
+        dryRun: { bsonType: 'bool' },
+      },
+    },
+  },
   events: {
     description:
       'One ingested action-sports event (competition, premiere, jam), keyed by dedupeKey.',
@@ -169,6 +186,7 @@ module.exports = {
         },
         researchVerifiedAt: { bsonType: 'date' },
         dedupeKey: { bsonType: 'string' },
+        ingestHash: { bsonType: 'string' },
         createdAt: { bsonType: 'date' },
         updatedAt: { bsonType: 'date' },
         lastSeenAt: { bsonType: 'date' },

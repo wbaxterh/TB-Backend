@@ -4,6 +4,7 @@
  * on a schedule.
  */
 const crypto = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
 const { fetchXGamesEvents } = require('./xgames');
 const { fetchBoardrEvents } = require('./boardr');
 const { fetchOfficialEvents } = require('./official');
@@ -22,56 +23,155 @@ function shortHash(s) {
 }
 
 async function ensureIndexes(collection) {
-  await collection.createIndex({ dedupeKey: 1 }, { unique: true }).catch(() => {});
-  await collection.createIndex({ slug: 1 }, { unique: true }).catch(() => {});
-  await collection.createIndex({ startAt: 1 }).catch(() => {});
-  await collection.createIndex({ sports: 1 }).catch(() => {});
-  await collection.createIndex({ status: 1 }).catch(() => {});
+  await collection.createIndex({ dedupeKey: 1 }, { unique: true });
+  await collection.createIndex({ slug: 1 }, { unique: true });
+  await collection.createIndex({ startAt: 1 });
+  await collection.createIndex({ sports: 1 });
+  await collection.createIndex({ status: 1 });
 }
 
-async function ingestEvents(db, { sources = ['xgames', 'boardr', 'official', 'premieres'] } = {}) {
-  const collection = db.collection('events');
-  await ensureIndexes(collection);
-
-  const perSource = {};
-  const all = [];
-  for (const src of sources) {
-    const fetcher = SOURCES[src];
-    if (!fetcher) continue;
+async function fetchEvents(fetcher, wait) {
+  for (let attempt = 1; ; attempt++) {
     try {
       const events = await fetcher();
-      perSource[src] = events.length;
-      all.push(...events);
-    } catch (err) {
-      console.error(`[events:ingest] source "${src}" failed:`, err.message);
-      perSource[src] = 0;
+      if (!Array.isArray(events)) throw new Error('Invalid event feed');
+      return events;
+    } catch (error) {
+      const transient =
+        ['ETIMEDOUT', 'ECONNRESET', 'ECONNABORTED', 'EAI_AGAIN'].includes(error?.code) ||
+        [502, 503, 504].includes(error?.response?.status);
+      if (!transient || attempt >= 3) throw error;
+      await wait(500 * 2 ** (attempt - 1));
     }
   }
+}
 
-  const now = new Date();
-  let upserted = 0;
-  for (const rawEvent of all) {
-    const ev = applyResearchEnrichment(rawEvent);
-    // Deterministic unique slug (base + hash of dedupeKey) → stable detail URLs.
-    const slug = `${ev.slug}-${shortHash(ev.dedupeKey)}`;
-    const { dedupeKey, ...rest } = ev;
-    try {
-      await collection.updateOne(
-        { dedupeKey },
-        {
-          $set: { ...rest, slug, dedupeKey, updatedAt: now, lastSeenAt: now },
-          $setOnInsert: { createdAt: now },
-        },
-        { upsert: true },
-      );
-      upserted += 1;
-    } catch (err) {
-      console.error(`[events:ingest] upsert failed for "${ev.title}":`, err.message);
-    }
+async function ingestEvents(
+  db,
+  { sources = Object.keys(SOURCES), dryRun = false, connectors = SOURCES, wait = delay } = {},
+) {
+  for (const name of sources) {
+    if (!Object.hasOwn(connectors, name)) throw new Error(`Unknown event source: ${name}`);
   }
-
-  const summary = { perSource, fetched: all.length, upserted };
-  console.log('[events:ingest] done', JSON.stringify(summary));
+  const startedAt = new Date();
+  const collection = db.collection('events');
+  if (!dryRun) await ensureIndexes(collection);
+  const summary = { startedAt, dryRun, perSource: {}, health: {}, fetched: 0, upserted: 0 };
+  const seen = new Set();
+  // Preserve source priority for collisions even when an earlier connector is slow.
+  const names = [...new Set(sources)];
+  const results = await Promise.allSettled(
+    names.map((name) => fetchEvents(connectors[name], wait)),
+  );
+  for (const [i, result] of results.entries()) {
+    const name = names[i];
+    const events = result.status === 'fulfilled' ? result.value : [];
+    summary.perSource[name] = events.length;
+    summary.fetched += events.length;
+    const stats = {
+      status: events.length ? 'ok' : 'empty',
+      inserted: 0,
+      updated: 0,
+      unchanged: 0,
+      duplicates: 0,
+      rejected: 0,
+      failed: 0,
+    };
+    summary.health[name] = stats;
+    if (result.status === 'rejected') {
+      stats.status = 'failed';
+      stats.error = String(result.reason?.code || result.reason?.name || 'fetch_error');
+      continue;
+    }
+    for (let offset = 0; offset < events.length; offset += 100) {
+      const batch = [];
+      for (const raw of events.slice(offset, offset + 100)) {
+        if (
+          ![raw?.dedupeKey, raw?.slug, raw?.title, raw?.sourceId, raw?.sourceUrl].every(
+            (v) => typeof v === 'string' && v.trim(),
+          ) ||
+          !(raw.startAt instanceof Date) ||
+          !Number.isFinite(raw.startAt.getTime())
+        ) {
+          stats.rejected++;
+          continue;
+        }
+        if (seen.has(raw.dedupeKey)) {
+          stats.duplicates++;
+          continue;
+        }
+        const event = applyResearchEnrichment(raw);
+        event.slug = `${event.slug}-${shortHash(event.dedupeKey)}`;
+        event.ingestHash = crypto.createHash('sha256').update(JSON.stringify(event)).digest('hex');
+        seen.add(event.dedupeKey);
+        batch.push(event);
+      }
+      if (!batch.length) continue;
+      const existing = await collection
+        .find({ dedupeKey: { $in: batch.map((e) => e.dedupeKey) } })
+        .project({ dedupeKey: 1, ingestHash: 1 })
+        .toArray();
+      const hashes = new Map(existing.map((e) => [e.dedupeKey, e.ingestHash]));
+      const operations = batch.map((event) => {
+        const key = event.dedupeKey;
+        const unchanged = hashes.get(key) === event.ingestHash;
+        if (dryRun) {
+          if (unchanged) stats.unchanged++;
+          else if (hashes.has(key)) stats.updated++;
+          else stats.inserted++;
+        }
+        return {
+          updateOne: {
+            filter: unchanged
+              ? { dedupeKey: key, ingestHash: event.ingestHash }
+              : { dedupeKey: key },
+            update: unchanged
+              ? { $set: { lastSeenAt: startedAt } }
+              : {
+                  $set: { ...event, updatedAt: startedAt, lastSeenAt: startedAt },
+                  $setOnInsert: { createdAt: startedAt },
+                },
+            upsert: !unchanged,
+          },
+        };
+      });
+      if (dryRun) continue;
+      try {
+        const write = await collection.bulkWrite(operations, { ordered: false });
+        const unchanged = batch.filter((e) => hashes.get(e.dedupeKey) === e.ingestHash).length;
+        stats.inserted += write.upsertedCount;
+        stats.unchanged += Math.min(unchanged, write.matchedCount);
+        stats.updated += Math.max(0, write.matchedCount - unchanged);
+        stats.failed += operations.length - write.matchedCount - write.upsertedCount;
+        summary.upserted += write.upsertedCount + write.matchedCount;
+      } catch (error) {
+        stats.error = String(error.code || error.name);
+        const result = error.result;
+        if (
+          result &&
+          Array.isArray(error.writeErrors) &&
+          error.writeErrors.length &&
+          !result.getWriteConcernError?.()
+        ) {
+          const failed = new Set(error.writeErrors.map((e) => e.index));
+          const unchanged = operations.filter(
+            (op, index) => !failed.has(index) && !op.updateOne.upsert,
+          ).length;
+          stats.inserted += result.upsertedCount;
+          stats.unchanged += Math.min(unchanged, result.matchedCount);
+          stats.updated += Math.max(0, result.matchedCount - unchanged);
+          stats.failed += operations.length - result.matchedCount - result.upsertedCount;
+          summary.upserted += result.upsertedCount + result.matchedCount;
+        } else {
+          // A connection loss can leave the outcome unknown.
+          stats.unconfirmed = (stats.unconfirmed || 0) + operations.length;
+        }
+      }
+    }
+    if (stats.failed || stats.rejected || stats.unconfirmed) stats.status = 'partial';
+  }
+  summary.finishedAt = new Date();
+  if (!dryRun) await db.collection('event_ingest_runs').insertOne(summary);
   return summary;
 }
 
