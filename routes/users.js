@@ -1,3 +1,4 @@
+const { emitServerEvent } = require('../services/analyticsEmit');
 const express = require('express');
 const Joi = require('joi');
 const bcrypt = require('bcrypt');
@@ -22,6 +23,7 @@ const transporter = nodemailer.createTransport({
 });
 
 const schema = {
+  signupAttribution: Joi.any().optional(),
   name: Joi.string().required().min(2),
   email: Joi.string().email().required(),
   password: Joi.string().required().min(5),
@@ -98,6 +100,16 @@ module.exports = (db) => {
         };
 
         const result = await usersCollection.insertOne(user);
+        // Older clients still report email completion themselves.
+        if (req.body.signupAttribution !== undefined) {
+          emitServerEvent(db, {
+            name: 'signup_completed',
+            userId: result.insertedId,
+            properties: { method: 'email' },
+            req,
+            attribution: req.body.signupAttribution,
+          });
+        }
         // Don't send password back
         const { password: _, ...userResponse } = user;
         // Auto-add Kaori as homie for new users
