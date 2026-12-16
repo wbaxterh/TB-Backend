@@ -24,6 +24,7 @@ module.exports = (db) => {
         role: user.role,
         imageUri: user.imageUri,
         sports: user.sports,
+        onboarding: user.onboarding || null,
         riderProfile: user.riderProfile,
         network: user.network,
       });
@@ -226,6 +227,52 @@ module.exports = (db) => {
     } catch (error) {
       console.error('Error getting user stats:', error);
       res.status(500).send({ error: 'Internal Server Error' });
+    }
+  });
+
+  // Keep onboarding separate from riderProfile, which older clients replace wholesale.
+  router.put('/me/onboarding', auth, async (req, res) => {
+    const { sports, goal = null, skipped = false } = req.body || {};
+    const allowed = new Set([
+      'skateboarding',
+      'snowboarding',
+      'skiing',
+      'bmx',
+      'mtb',
+      'scooter',
+      'surfing',
+      'wakeboarding',
+      'rollerblading',
+    ]);
+    if (
+      typeof skipped !== 'boolean' ||
+      (skipped
+        ? sports !== undefined || goal !== null
+        : !Array.isArray(sports) ||
+          !sports.length ||
+          sports.length > allowed.size ||
+          !sports.every((s) => allowed.has(s)) ||
+          ![null, 'spots', 'events', 'tricks', 'videos'].includes(goal))
+    ) {
+      return res.status(400).json({ error: 'Invalid onboarding preferences' });
+    }
+    const updatedAt = new Date();
+    const onboarding = { status: skipped ? 'skipped' : 'completed', goal, updatedAt };
+    const fields = { onboarding, updatedAt };
+    if (!skipped) fields.sports = [...new Set(sports)];
+    try {
+      const result = await usersCollection.updateOne(
+        {
+          _id: new ObjectId(req.user._id || req.user.userId),
+          'sports.0': { $exists: false },
+          'onboarding.status': { $ne: 'completed' },
+        },
+        { $set: fields },
+      );
+      if (!result.matchedCount) return res.status(409).json({ error: 'Profile already updated' });
+      return res.json(fields);
+    } catch {
+      return res.status(500).json({ error: 'Could not save preferences' });
     }
   });
 

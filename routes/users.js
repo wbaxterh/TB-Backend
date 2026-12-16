@@ -90,6 +90,7 @@ module.exports = (db) => {
           isGoogleSSO: isGoogleSSO || false,
           // New rider profile fields
           sports: sports || [],
+          onboarding: sports?.length ? null : { status: 'pending' },
           riderProfile: riderProfile || {},
           // Default to discoverable so users can find each other
           network: true,
