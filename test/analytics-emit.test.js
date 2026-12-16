@@ -53,14 +53,23 @@ test('never throws when the database rejects the write', async () => {
 test('attaches bounded campaign context to the account-linked event', async () => {
   const db = { collection: () => ({ updateOne: async () => ({}) }) };
   const event = await emitServerEvent(db, {
-    name: 'signup_completed', userId: 'new-account',
-    attribution: { sessionId: '12345678-abcd', landing_path: '/events/demo?secret=hidden',
-      initial_referrer: 'https://www.google.com/search?q=private', utm_source: 'events-radar',
-      email: 'private@example.com' },
+    name: 'signup_completed',
+    userId: 'new-account',
+    attribution: {
+      sessionId: '12345678-abcd',
+      landing_path: '/events/demo?secret=hidden',
+      initial_referrer: 'https://www.google.com/search?q=private',
+      utm_source: 'events-radar',
+      email: 'private@example.com',
+    },
   });
   assert.equal(event.sessionId, '12345678-abcd');
   assert.equal(event.userId, 'new-account');
   assert.equal(event.referrer, 'https://www.google.com');
-  assert.deepEqual(event.source, { origin: 'server', landing_path: '/events/demo',
-    initial_referrer: 'https://www.google.com', utm_source: 'events-radar' });
+  assert.deepEqual(event.source, {
+    origin: 'server',
+    landing_path: '/events/demo',
+    initial_referrer: 'https://www.google.com',
+    utm_source: 'events-radar',
+  });
 });

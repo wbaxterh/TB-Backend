@@ -11,7 +11,7 @@ require('dotenv').config();
 const { connectToDatabase, closeDatabase } = require('../db');
 
 const GROUPS = ['prerequisites', 'nextSteps', 'related'];
-const VALID_STATUSES = ['draft', 'reviewed', 'published', 'rejected'];
+const VALID_STATUSES = ['draft', 'reviewed', 'published', 'disputed', 'rejected'];
 
 (async () => {
   const db = await connectToDatabase();

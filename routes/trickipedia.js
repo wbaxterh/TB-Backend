@@ -49,7 +49,7 @@ async function personalizedOrder(db, tricks, userId) {
 }
 const { enqueueGraphEventBestEffort } = require('../services/graph/outbox');
 
-const EDGE_STATUSES = new Set(['draft', 'reviewed', 'published', 'disputed']);
+const EDGE_STATUSES = new Set(['draft', 'reviewed', 'published', 'disputed', 'rejected']);
 const EDGE_CONFIDENCE = new Set(['high', 'medium', 'low']);
 const EDGE_STRENGTHS = new Set(['required', 'recommended', 'helpful']);
 const RELATION_TYPES = new Set([
@@ -260,11 +260,11 @@ module.exports = (db) => {
         query.$and = [...(query.$and || []), searchClause];
       }
 
-      let tricks = await trickipediaCollection.find(query).sort({ name: 1 }).toArray();
-      tricks = await personalizedOrder(db, tricks, optionalUserId(req));
-      tricks = tricks.slice(skip, skip + limit);
-
-      res.json(tricks);
+      const userId = optionalUserId(req);
+      const cursor = trickipediaCollection.find(query).sort({ name: 1, _id: 1 });
+      if (!userId) return res.json(await cursor.skip(skip).limit(limit).toArray());
+      const ranked = await personalizedOrder(db, await cursor.toArray(), userId);
+      res.json(ranked.slice(skip, skip + limit));
     } catch (error) {
       console.error(error);
       res.status(500).json({ message: 'Error fetching tricks' });

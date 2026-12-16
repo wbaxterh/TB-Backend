@@ -49,6 +49,7 @@ async function resolveAppleUser(usersCollection, applePayload, fullName) {
     network: true,
     homies: [],
     homieRequests: { sent: [], received: [] },
+    onboarding: { status: 'pending' },
     createdAt: new Date(),
   };
   const result = await usersCollection.insertOne(newUser);
@@ -134,6 +135,7 @@ module.exports = (db) => {
           network: true,
           homies: [],
           homieRequests: { sent: [], received: [] },
+          onboarding: { status: 'pending' },
           createdAt: new Date(),
         };
         const result = await usersCollection.insertOne(newUser);

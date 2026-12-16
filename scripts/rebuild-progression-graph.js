@@ -2,6 +2,7 @@
 require('dotenv').config();
 const { connectToDatabase, closeDatabase } = require('../db');
 const { createGraphClient } = require('../services/graph/client');
+const { catalogResolver, completedQuery } = require('../services/graph/progression');
 const { projectLandedTrick, projectTrick } = require('../services/graph/projector');
 
 async function rebuild(db, graph, { clear = true } = {}) {
@@ -23,14 +24,7 @@ async function rebuild(db, graph, { clear = true } = {}) {
     .find({})
     .project({ _id: 1, name: 1 })
     .toArray();
-  const byName = new Map(
-    catalog.map((item) => [
-      String(item.name || '')
-        .trim()
-        .toLowerCase(),
-      item,
-    ]),
-  );
+  const resolve = catalogResolver(catalog);
   const lists = await db
     .collection('tricklists')
     .find({})
@@ -43,14 +37,10 @@ async function rebuild(db, graph, { clear = true } = {}) {
     if (!ids.length) continue;
     const personal = await db
       .collection('tricks')
-      .find({ _id: { $in: ids }, checked: 'Landed' })
+      .find({ _id: { $in: ids }, checked: completedQuery })
       .toArray();
     for (const item of personal) {
-      const canonical = byName.get(
-        String(item.name || '')
-          .trim()
-          .toLowerCase(),
-      );
+      const canonical = resolve(item);
       if (!canonical) continue;
       await projectLandedTrick(graph, {
         riderId: String(riderId),

@@ -1,4 +1,5 @@
 const { embed } = require('./embedding');
+const { visibleResults } = require('../services/publicKnowledge');
 
 const COLLECTION = process.env.KAORI_RAG_COLLECTION || 'kaori_knowledge_chunks';
 const INDEX = process.env.KAORI_RAG_INDEX || 'kaori_vector_index';
@@ -114,7 +115,7 @@ async function search(db, query, limit = 5) {
     const key = `${result.sourceType}:${result.sourceId}`;
     if (!combined.has(key)) combined.set(key, result);
   }
-  return [...combined.values()].slice(0, limit);
+  return (await visibleResults(db, [...combined.values()])).slice(0, limit);
 }
 
 module.exports = { COLLECTION, INDEX, querySourceTypes, queryTerms, search };
