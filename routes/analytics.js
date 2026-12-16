@@ -1,3 +1,4 @@
+const { webFilter, trafficQuality } = require('../services/webTraffic');
 const express = require('express');
 const { ObjectId } = require('mongodb');
 const { getIosDownloads, getAndroidDownloads } = require('../services/appStoreDownloads');
@@ -254,23 +255,24 @@ module.exports = (db) => {
 
       const [totalEvents, uniqueSessions, uniqueUsers, pageviews, ctaClicks, appStoreClicks] =
         await Promise.all([
-          eventsCollection.countDocuments({ timestamp: { $gte: since } }),
+          eventsCollection.countDocuments({ ...webFilter(since, req.query.traffic) }),
           eventsCollection
-            .distinct('sessionId', { timestamp: { $gte: since }, sessionId: { $ne: null } })
+            .distinct('sessionId', { ...webFilter(since, req.query.traffic), event: '$pageview', sessionId: { $nin: [null, ''] } })
             .then((s) => s.length),
           eventsCollection
-            .distinct('userId', { timestamp: { $gte: since }, userId: { $ne: null } })
+            .distinct('userId', { ...webFilter(since, req.query.traffic), userId: { $ne: null } })
             .then((u) => u.length),
-          eventsCollection.countDocuments({ event: '$pageview', timestamp: { $gte: since } }),
-          eventsCollection.countDocuments({ event: 'cta_clicked', timestamp: { $gte: since } }),
+          eventsCollection.countDocuments({ event: '$pageview', ...webFilter(since, req.query.traffic) }),
+          eventsCollection.countDocuments({ event: 'cta_clicked', ...webFilter(since, req.query.traffic) }),
           eventsCollection.countDocuments({
             event: 'app_store_clicked',
-            timestamp: { $gte: since },
+            ...webFilter(since, req.query.traffic),
           }),
         ]);
 
       res.json({
         days,
+        quality: await trafficQuality(eventsCollection, since, req.query.traffic),
         totalEvents,
         uniqueSessions,
         uniqueUsers,
@@ -291,7 +293,7 @@ module.exports = (db) => {
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
       const pipeline = [
-        { $match: { event: '$pageview', timestamp: { $gte: since } } },
+        { $match: { event: '$pageview', ...webFilter(since, req.query.traffic) } },
         {
           $group: {
             _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } },
@@ -304,7 +306,7 @@ module.exports = (db) => {
             _id: 0,
             date: '$_id',
             pageviews: 1,
-            uniqueVisitors: { $size: '$uniqueSessions' },
+            uniqueVisitors: { $size: { $setDifference: ['$uniqueSessions', [null, '']] } },
           },
         },
         { $sort: { date: 1 } },
@@ -325,7 +327,7 @@ module.exports = (db) => {
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
       const pipeline = [
-        { $match: { event: '$pageview', timestamp: { $gte: since }, url: { $ne: null } } },
+        { $match: { event: '$pageview', ...webFilter(since, req.query.traffic), url: { $ne: null } } },
         {
           $group: {
             _id: '$url',
@@ -338,7 +340,7 @@ module.exports = (db) => {
             _id: 0,
             page: '$_id',
             views: 1,
-            uniqueVisitors: { $size: '$uniqueSessions' },
+            uniqueVisitors: { $size: { $setDifference: ['$uniqueSessions', [null, '']] } },
           },
         },
         { $sort: { views: -1 } },
@@ -360,7 +362,7 @@ module.exports = (db) => {
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
       const pipeline = [
-        { $match: { event: 'landing_section_viewed', timestamp: { $gte: since } } },
+        { $match: { event: 'landing_section_viewed', ...webFilter(since, req.query.traffic) } },
         {
           $group: {
             _id: '$properties.section',
@@ -373,7 +375,7 @@ module.exports = (db) => {
             _id: 0,
             section: '$_id',
             views: 1,
-            uniqueVisitors: { $size: '$uniqueSessions' },
+            uniqueVisitors: { $size: { $setDifference: ['$uniqueSessions', [null, '']] } },
           },
         },
         { $sort: { views: -1 } },
@@ -394,7 +396,7 @@ module.exports = (db) => {
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
       const pipeline = [
-        { $match: { event: 'landing_scroll_depth', timestamp: { $gte: since } } },
+        { $match: { event: 'landing_scroll_depth', ...webFilter(since, req.query.traffic) } },
         {
           $group: {
             _id: '$properties.depth_percent',
@@ -426,7 +428,7 @@ module.exports = (db) => {
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
       const pipeline = [
-        { $match: { event: 'cta_clicked', timestamp: { $gte: since } } },
+        { $match: { event: 'cta_clicked', ...webFilter(since, req.query.traffic) } },
         {
           $group: {
             _id: { name: '$properties.cta_name', location: '$properties.cta_location' },
@@ -440,7 +442,7 @@ module.exports = (db) => {
             ctaName: '$_id.name',
             location: '$_id.location',
             clicks: 1,
-            uniqueClickers: { $size: '$uniqueSessions' },
+            uniqueClickers: { $size: { $setDifference: ['$uniqueSessions', [null, '']] } },
           },
         },
         { $sort: { clicks: -1 } },
@@ -461,7 +463,7 @@ module.exports = (db) => {
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
       const pipeline = [
-        { $match: { event: 'app_store_clicked', timestamp: { $gte: since } } },
+        { $match: { event: 'app_store_clicked', ...webFilter(since, req.query.traffic) } },
         {
           $group: {
             _id: { store: '$properties.store', location: '$properties.cta_location' },
@@ -504,17 +506,17 @@ module.exports = (db) => {
         eventsCollection.countDocuments({
           event: 'landing_section_viewed',
           'properties.section': 'hero',
-          timestamp: { $gte: since },
+          ...webFilter(since, req.query.traffic),
         }),
         eventsCollection.countDocuments({
           event: 'landing_scroll_depth',
           'properties.depth_percent': { $gte: 50 },
-          timestamp: { $gte: since },
+          ...webFilter(since, req.query.traffic),
         }),
-        eventsCollection.countDocuments({ event: 'cta_clicked', timestamp: { $gte: since } }),
-        eventsCollection.countDocuments({ event: 'app_store_clicked', timestamp: { $gte: since } }),
-        eventsCollection.countDocuments({ event: 'signup_started', timestamp: { $gte: since } }),
-        eventsCollection.countDocuments({ event: 'signup_completed', timestamp: { $gte: since } }),
+        eventsCollection.countDocuments({ event: 'cta_clicked', ...webFilter(since, req.query.traffic) }),
+        eventsCollection.countDocuments({ event: 'app_store_clicked', ...webFilter(since, req.query.traffic) }),
+        eventsCollection.countDocuments({ event: 'signup_started', ...webFilter(since, req.query.traffic) }),
+        eventsCollection.countDocuments({ event: 'signup_completed', ...webFilter(since, req.query.traffic) }),
       ]);
 
       res.json({
@@ -543,7 +545,7 @@ module.exports = (db) => {
         {
           $match: {
             event: '$pageview',
-            timestamp: { $gte: since },
+            ...webFilter(since, req.query.traffic),
             referrer: { $nin: [null, ''] },
           },
         },
@@ -559,7 +561,7 @@ module.exports = (db) => {
             _id: 0,
             referrer: '$_id',
             visits: 1,
-            uniqueVisitors: { $size: '$uniqueSessions' },
+            uniqueVisitors: { $size: { $setDifference: ['$uniqueSessions', [null, '']] } },
           },
         },
         { $sort: { visits: -1 } },
