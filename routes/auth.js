@@ -149,6 +149,7 @@ module.exports = (db) => {
           userId: result.insertedId,
           properties: { method: 'google' },
           req,
+          attribution: req.body.signupAttribution,
         });
       } else {
         // Account linking (SSO ↔ SSO only): if this email already has an
@@ -221,6 +222,7 @@ module.exports = (db) => {
           userId: user._id,
           properties: { method: 'apple' },
           req,
+          attribution: req.body.signupAttribution,
         });
       }
 
