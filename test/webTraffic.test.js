@@ -13,12 +13,24 @@ test('default web filter excludes automation but not ordinary browsers', () => {
 });
 
 test('conversions require a matching page session and count once', async () => {
-  const view = { event: '$pageview', sessionId: 'a', referrer: 'https://www.google.com/search?q=x' };
+  const view = {
+    event: '$pageview',
+    sessionId: 'a',
+    referrer: 'https://www.google.com/search?q=x',
+  };
   const signup = { event: 'signup_completed', sessionId: 'a' };
-  const collection = { find: () => ({ sort: () => [
-    view, { ...view, referrer: '' }, signup, signup, { ...signup, sessionId: 'orphan' },
-    { ...view, sessionId: 'b', userAgent: 'HeadlessChrome/159' },
-  ] }) };
+  const collection = {
+    find: () => ({
+      sort: () => [
+        view,
+        { ...view, referrer: '' },
+        signup,
+        signup,
+        { ...signup, sessionId: 'orphan' },
+        { ...view, sessionId: 'b', userAgent: 'HeadlessChrome/159' },
+      ],
+    }),
+  };
   const result = await trafficQuality(collection, new Date());
   assert.deepEqual(result.sources, [{ name: 'google.com', sessions: 1, signups: 1 }]);
   assert.equal(result.breakdown.Headless, 1);

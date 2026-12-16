@@ -257,13 +257,23 @@ module.exports = (db) => {
         await Promise.all([
           eventsCollection.countDocuments({ ...webFilter(since, req.query.traffic) }),
           eventsCollection
-            .distinct('sessionId', { ...webFilter(since, req.query.traffic), event: '$pageview', sessionId: { $nin: [null, ''] } })
+            .distinct('sessionId', {
+              ...webFilter(since, req.query.traffic),
+              event: '$pageview',
+              sessionId: { $nin: [null, ''] },
+            })
             .then((s) => s.length),
           eventsCollection
             .distinct('userId', { ...webFilter(since, req.query.traffic), userId: { $ne: null } })
             .then((u) => u.length),
-          eventsCollection.countDocuments({ event: '$pageview', ...webFilter(since, req.query.traffic) }),
-          eventsCollection.countDocuments({ event: 'cta_clicked', ...webFilter(since, req.query.traffic) }),
+          eventsCollection.countDocuments({
+            event: '$pageview',
+            ...webFilter(since, req.query.traffic),
+          }),
+          eventsCollection.countDocuments({
+            event: 'cta_clicked',
+            ...webFilter(since, req.query.traffic),
+          }),
           eventsCollection.countDocuments({
             event: 'app_store_clicked',
             ...webFilter(since, req.query.traffic),
@@ -327,7 +337,13 @@ module.exports = (db) => {
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
       const pipeline = [
-        { $match: { event: '$pageview', ...webFilter(since, req.query.traffic), url: { $ne: null } } },
+        {
+          $match: {
+            event: '$pageview',
+            ...webFilter(since, req.query.traffic),
+            url: { $ne: null },
+          },
+        },
         {
           $group: {
             _id: '$url',
@@ -513,10 +529,22 @@ module.exports = (db) => {
           'properties.depth_percent': { $gte: 50 },
           ...webFilter(since, req.query.traffic),
         }),
-        eventsCollection.countDocuments({ event: 'cta_clicked', ...webFilter(since, req.query.traffic) }),
-        eventsCollection.countDocuments({ event: 'app_store_clicked', ...webFilter(since, req.query.traffic) }),
-        eventsCollection.countDocuments({ event: 'signup_started', ...webFilter(since, req.query.traffic) }),
-        eventsCollection.countDocuments({ event: 'signup_completed', ...webFilter(since, req.query.traffic) }),
+        eventsCollection.countDocuments({
+          event: 'cta_clicked',
+          ...webFilter(since, req.query.traffic),
+        }),
+        eventsCollection.countDocuments({
+          event: 'app_store_clicked',
+          ...webFilter(since, req.query.traffic),
+        }),
+        eventsCollection.countDocuments({
+          event: 'signup_started',
+          ...webFilter(since, req.query.traffic),
+        }),
+        eventsCollection.countDocuments({
+          event: 'signup_completed',
+          ...webFilter(since, req.query.traffic),
+        }),
       ]);
 
       res.json({
