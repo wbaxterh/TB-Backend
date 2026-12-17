@@ -23,7 +23,8 @@ function present(row, { trick, rider, film, spot }, includeLandings) {
       !includeLandings ||
       row.trickId !== null ||
       row.stance !== undefined ||
-      !spot.sportTypes?.includes(rider.primarySport)
+      !Array.isArray(spot.sportTypes) ||
+      !spot.sportTypes.includes(rider.primarySport)
     )
       return null;
   } else if (
@@ -48,11 +49,14 @@ function present(row, { trick, rider, film, spot }, includeLandings) {
   if (!film.sportTypes?.includes(rider.primarySport)) return null;
   if (!rider.couchCredits?.some((c) => String(c.filmId) === String(film._id) && c.role === 'rider'))
     return null;
-  const option = film.watchOptions?.find((o) => o.access === 'free');
   if (
-    option?.isOfficialPublisher !== true ||
-    option.embedUrl !== `https://www.youtube.com/embed/${videoId}` ||
-    option.url !== `https://www.youtube.com/watch?v=${videoId}`
+    !film.watchOptions?.some(
+      (option) =>
+        option?.access === 'free' &&
+        option.isOfficialPublisher === true &&
+        option.embedUrl === `https://www.youtube.com/embed/${videoId}` &&
+        option.url === `https://www.youtube.com/watch?v=${videoId}`,
+    )
   )
     return null;
   return {
@@ -61,7 +65,8 @@ function present(row, { trick, rider, film, spot }, includeLandings) {
     videoId,
     sourceUrl,
     verifiedAt,
-    ...(/^\d{4}-\d{2}-\d{2}$/.test(row.performedOn) &&
+    ...(typeof row.performedOn === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(row.performedOn) &&
     Number.isFinite(Date.parse(row.performedOn)) &&
     new Date(row.performedOn).toISOString().startsWith(row.performedOn)
       ? { performedOn: row.performedOn }
