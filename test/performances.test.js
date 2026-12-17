@@ -117,4 +117,42 @@ test('all four directions require current visibility, credit and the same review
     assert.deepEqual(await (await get('trick')).json(), [], key);
     doc[key] = before;
   }
+  const landings = async () => {
+    const response = await fetch(
+      `http://127.0.0.1:${server.address().port}/film/${row.filmId}?include=landings`,
+    );
+    return response.json();
+  };
+  delete row.stance;
+  row.trickId = null;
+  assert.deepEqual(await landings(), []);
+  row.discipline = 'stair-gap';
+  assert.deepEqual(await landings(), []);
+  docs.spots.sportTypes = ['skateboarding'];
+  row.performedOn = '2024-06-23';
+  docs.couch_videos.watchOptions.unshift({ access: 'free', url: 'https://example.org/other' });
+  assert.equal(validate('trick_performances', row).valid, true);
+  assert.deepEqual(await (await get('film')).json(), []);
+  const [gap] = await landings();
+  assert.equal(gap.trick, null);
+  assert.equal(gap.landing, 'Stair gap');
+  assert.equal(gap.performedOn, '2024-06-23');
+  row.performedOn = '2024-02-30';
+  assert.equal((await landings())[0].performedOn, undefined);
+  for (const [doc, key, value] of [
+    [row, 'stance', 'switch'],
+    [row, 'trickId', docs.trickipedia._id],
+    [docs.spots, 'sportTypes', ['scooter']],
+    [docs.spots, 'sportTypes', 'skateboarding'],
+    [docs.spots, 'isPublic', false],
+    [option, 'isOfficialPublisher', false],
+  ]) {
+    const before = doc[key];
+    doc[key] = value;
+    assert.deepEqual(await landings(), [], key);
+    if (before === undefined) delete doc[key];
+    else doc[key] = before;
+  }
+  credit.role = 'interviewee';
+  assert.deepEqual(await landings(), []);
 });

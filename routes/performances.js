@@ -10,12 +10,30 @@ const catalogs = {
     PUBLIC_FILM,
     { title: 1, slug: 1, duration: 1, watchOptions: 1, availabilityStatus: 1, sportTypes: 1 },
   ],
-  spot: ['spots', PUBLIC_SPOT, { name: 1, state: 1, city: 1 }],
+  spot: ['spots', PUBLIC_SPOT, { name: 1, state: 1, city: 1, sportTypes: 1 }],
 };
 
 // A timestamp belongs to a specific cut. Never transfer it to a replacement or trailer.
-function present(row, { trick, rider, film, spot }) {
-  if (!trick || !rider || !film || !spot) return null;
+function present(row, { trick, rider, film, spot }, includeLandings) {
+  if (!rider || !film || !spot) return null;
+  // A missing trick lookup must never turn a withdrawn trick into a standalone gap.
+  const gap = row.discipline === 'stair-gap';
+  if (gap) {
+    if (
+      !includeLandings ||
+      row.trickId !== null ||
+      row.stance !== undefined ||
+      !Array.isArray(spot.sportTypes) ||
+      !spot.sportTypes.includes(rider.primarySport)
+    )
+      return null;
+  } else if (
+    row.discipline !== undefined ||
+    !trick ||
+    trick.category?.toLowerCase() !== rider.primarySport
+  ) {
+    return null;
+  }
   if (row.stance !== undefined && row.stance !== 'switch') return null;
   const { videoId, startSeconds, sourceUrl, verifiedAt } = row;
   if (
@@ -28,18 +46,17 @@ function present(row, { trick, rider, film, spot }) {
     !/^https:\/\/[a-z0-9.-]+\//i.test(sourceUrl)
   )
     return null;
-  if (
-    trick.category?.toLowerCase() !== rider.primarySport ||
-    !film.sportTypes?.includes(rider.primarySport)
-  )
-    return null;
+  if (!film.sportTypes?.includes(rider.primarySport)) return null;
   if (!rider.couchCredits?.some((c) => String(c.filmId) === String(film._id) && c.role === 'rider'))
     return null;
-  const option = film.watchOptions?.find((o) => o.access === 'free');
   if (
-    option?.isOfficialPublisher !== true ||
-    option.embedUrl !== `https://www.youtube.com/embed/${videoId}` ||
-    option.url !== `https://www.youtube.com/watch?v=${videoId}`
+    !film.watchOptions?.some(
+      (option) =>
+        option?.access === 'free' &&
+        option.isOfficialPublisher === true &&
+        option.embedUrl === `https://www.youtube.com/embed/${videoId}` &&
+        option.url === `https://www.youtube.com/watch?v=${videoId}`,
+    )
   )
     return null;
   return {
@@ -48,8 +65,16 @@ function present(row, { trick, rider, film, spot }) {
     videoId,
     sourceUrl,
     verifiedAt,
-    trick: row.stance === 'switch' ? { ...trick, name: `Switch ${trick.name}` } : trick,
-    spot,
+    ...(typeof row.performedOn === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(row.performedOn) &&
+    Number.isFinite(Date.parse(row.performedOn)) &&
+    new Date(row.performedOn).toISOString().startsWith(row.performedOn)
+      ? { performedOn: row.performedOn }
+      : {}),
+    ...(gap
+      ? { trick: null, landing: 'Stair gap', sport: rider.primarySport }
+      : { trick: row.stance === 'switch' ? { ...trick, name: `Switch ${trick.name}` } : trick }),
+    spot: { _id: spot._id, name: spot.name, state: spot.state, city: spot.city },
     rider: { slug: rider.slug, name: rider.canonicalName },
     film: { slug: film.slug, title: film.title },
   };
@@ -88,6 +113,7 @@ module.exports = (db) => {
           Object.fromEntries(
             Object.keys(catalogs).map((key) => [key, maps[key].get(String(row[`${key}Id`]))]),
           ),
+          req.query.include === 'landings',
         ),
       );
       return res.json(items.filter(Boolean));
