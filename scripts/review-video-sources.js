@@ -81,7 +81,7 @@ async function review(sources = registry, request = get) {
       });
       continue;
     }
-    for (const chapter of video.chapters) {
+    for (const [index, chapter] of video.chapters.entries()) {
       const spot = sources.spots[chapter.spot];
       if (!spots.has(spot.id)) {
         spots.set(spot.id, await publicSpotName(request, spot.id));
@@ -96,12 +96,12 @@ async function review(sources = registry, request = get) {
         publisher: publisher.name,
         channelUrl: publisher.channelUrl,
         series: publisher.series,
-        sport: publisher.sport,
+        sport: chapter.sport ?? publisher.sport,
         scope: publisher.scope,
         videoId: video.videoId,
         title: video.title,
         publishedOn: video.publishedOn,
-        chapterSource: video.chapterSource,
+        chapterSource: chapter.chapterSource ?? video.chapterSource,
         label: chapter.label,
         chapterSeconds: chapter.seconds,
         sourceUrl: `${url}&t=${chapter.seconds}s`,
@@ -109,6 +109,7 @@ async function review(sources = registry, request = get) {
       };
       leads.push({
         ...lead,
+        nextMarker: video.chapters[index + 1]?.seconds,
         contentHash: createHash('sha256').update(JSON.stringify(lead)).digest('hex'),
       });
     }
@@ -132,4 +133,4 @@ if (require.main === module) {
       process.exitCode = 1;
     });
 }
-module.exports = { review };
+module.exports = { review, get, checkUpload };

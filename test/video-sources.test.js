@@ -49,7 +49,7 @@ test('changed channel, missing uploads and withdrawn spots are isolated and coun
     );
     assert.equal(
       report.held.reduce((n, x) => n + x.chapters, 0),
-      8,
+      publisher.videos.reduce((n, video) => n + video.chapters.length, 0) - 1,
     );
   }
   const failed = await review(registry, async () => {

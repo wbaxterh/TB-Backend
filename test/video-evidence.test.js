@@ -1,0 +1,107 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { evidence, resolve } = require('../scripts/review-video-evidence');
+const note = require('../knowledge/video-evidence.json').find(
+  (item) => item.id === 'merlino-el-toro-switch-ollie',
+);
+const lead = {
+  id: note.lead,
+  contentHash: note.revision,
+  videoId: 'HkQeMZ08Rzs',
+  chapterSeconds: 802,
+  nextMarker: 878,
+  sport: 'skateboarding',
+  candidateSpot: { id: 'spot', name: '20 Stair' },
+};
+const spot = {
+  _id: 'spot',
+  name: '20 Stair',
+  isPublic: true,
+  approvalStatus: 'approved',
+  sportTypes: ['skateboarding'],
+};
+const rider = {
+  _id: 'r',
+  primarySport: 'skateboarding',
+  canonicalName: 'Nick Merlino',
+  couchCredits: [{ filmId: 'f', role: 'rider' }],
+};
+const trick = { _id: 't', category: 'Skateboarding', name: 'Ollie' };
+const option = {
+  url: `https://www.youtube.com/watch?v=${note.clip.videoId}`,
+  embedUrl: `https://www.youtube.com/embed/${note.clip.videoId}`,
+  access: 'free',
+  isOfficialPublisher: true,
+};
+const film = {
+  _id: 'f',
+  sportTypes: ['skateboarding'],
+  isPublished: true,
+  duration: 85,
+  watchOptions: [option],
+};
+const data = { riders: [rider], tricks: [trick], films: [film] };
+async function request(url) {
+  if (url.includes('/oembed'))
+    return {
+      title: note.clip.title,
+      author_name: note.clip.name,
+      author_url: note.clip.channelUrl,
+    };
+  if (url.includes('/trickipedia')) return [trick];
+  if (url.includes('/spots/')) return spot;
+  if (url.includes('/films')) return { films: [film], page: 1, pages: 1, total: 1 };
+  if (url.includes('/riders/')) return { items: [rider], page: 1, pages: 1, total: 1 };
+  throw new Error('Unexpected request');
+}
+test('even a fully matched clip stays in review and never inherits the interview time', async () => {
+  const report = await evidence({ leads: [lead], held: [] }, [note], request);
+  assert.deepEqual(report.failures, []);
+  const [row] = report.rows;
+  assert.equal(row.decision, 'needs_editorial_review');
+  assert.equal(row.stance, 'switch');
+  assert.equal(row.trickId, 't');
+  assert.match(row.citation, /HkQeMZ08Rzs&t=842s$/);
+  assert.match(row.clipUrl, /dUEjtGv2jz0&t=55s$/);
+  assert.deepEqual(report, await evidence({ leads: [lead], held: [] }, [note], request));
+});
+test('hold same-sport ambiguity, wrong sports, unofficial copies and missing credit', () => {
+  const check = (changes) => resolve(note, lead, { ...data, ...changes }, spot).holds;
+  assert(
+    check({
+      riders: [rider, { ...rider, _id: 'r2', canonicalName: 'Other', aliases: [note.rider] }],
+    }).includes('ambiguous_rider'),
+  );
+  assert(check({ tricks: [{ ...trick, category: 'BMX' }] }).includes('missing_trick'));
+  assert(check({ riders: [{ ...rider, couchCredits: [] }] }).includes('missing_rider_credit'));
+  for (const change of [
+    { isOfficialPublisher: false },
+    { url: 'https://www.youtube.com/watch?v=other' },
+  ]) {
+    assert(
+      check({ films: [{ ...film, watchOptions: [{ ...option, ...change }] }] }).includes(
+        'missing_official_cut',
+      ),
+    );
+  }
+  assert.throws(() => resolve(note, lead, data, { ...spot, isPublic: false }));
+  assert(
+    resolve(note, lead, data, { ...spot, sportTypes: ['bmx'] }).holds.includes('spot_sport_review'),
+  );
+});
+test('stale citations, boundary crossings and failed lookups cannot produce evidence rows', async () => {
+  for (const change of [{ revision: 'old' }, { seconds: 878 }, { seconds: 801 }, {}]) {
+    const result = await evidence(
+      { leads: [lead], held: [] },
+      [{ ...note, ...change }],
+      async () => {
+        throw new Error('Unavailable');
+      },
+    );
+    assert.equal(result.status, 'incomplete');
+    assert.equal(result.rows.length, 0);
+    assert.deepEqual(result.remaining, [lead]);
+    if (Object.keys(change).length) assert.notEqual(result.failures[0].reason, 'Unavailable');
+  }
+  await assert.rejects(evidence({ leads: [lead], held: [] }, [note, note], request), /Repeated/);
+});
