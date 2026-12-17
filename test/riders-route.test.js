@@ -185,6 +185,18 @@ test('editorial list rejects invalid competitive status', async () => {
   assert.equal(capture.filter, undefined);
 });
 
+test('published rider slugs keep letters that do not decompose to ASCII', async () => {
+  const slugs = ['kevin-bækkel-skateboarding', 'mons-røisland-snowboarding'];
+  const db = createDb(slugs.map((slug) => ({ slug, reviewStatus: 'published' })));
+  await withServer(db, async (baseUrl) => {
+    for (const slug of slugs) {
+      const response = await fetch(`${baseUrl}/api/riders/editorial/${encodeURIComponent(slug)}`);
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).slug, slug);
+    }
+  });
+});
+
 test('editorial detail requires a published slug and never projects workflow fields', async () => {
   const capture = {};
   const db = createDb(
