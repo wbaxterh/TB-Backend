@@ -96,6 +96,19 @@ function resolve(note, lead, { riders, tricks, films }, spot) {
     sport,
     spotId: spot._id,
     riderId: rider?._id ?? null,
+    // A name in the film roster helps research an identity, never a landing.
+    rosterLeads: rider
+      ? []
+      : films
+          .filter(
+            (film) =>
+              film.isPublished === true &&
+              film.sportTypes?.includes(sport) &&
+              film.riders?.some(
+                (name) => typeof name === 'string' && normalize(name) === normalize(note.rider),
+              ),
+          )
+          .map(({ _id, title, slug }) => ({ filmId: _id, title, slug })),
     trickId: trick?._id ?? null,
     filmId: film?._id ?? null,
     holds,

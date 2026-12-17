@@ -65,6 +65,22 @@ test('even a fully matched clip stays in review and never inherits the interview
   assert.match(row.clipUrl, /dUEjtGv2jz0&t=55s$/);
   assert.deepEqual(report, await evidence({ leads: [lead], held: [] }, [note], request));
 });
+test('roster-only evidence can suggest an identity but cannot resolve a performance', () => {
+  const roster = { ...film, riders: [note.rider], watchOptions: [] };
+  const row = resolve(
+    note,
+    lead,
+    { ...data, riders: [], films: [roster, { ...roster, _id: 'other', sportTypes: ['bmx'] }] },
+    spot,
+  );
+  assert.deepEqual(
+    row.rosterLeads.map((x) => x.filmId),
+    ['f'],
+  );
+  assert.equal(row.filmId, null);
+  assert.equal(row.riderId, null);
+  assert.deepEqual(row.holds, ['missing_rider', 'missing_official_cut']);
+});
 test('hold same-sport ambiguity, wrong sports, unofficial copies and missing credit', () => {
   const check = (changes) => resolve(note, lead, { ...data, ...changes }, spot).holds;
   assert(
