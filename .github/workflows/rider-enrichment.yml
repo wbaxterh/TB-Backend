@@ -1,0 +1,75 @@
+name: Rider enrichment
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Open PR number containing only a new rider-batches/dot-*.json
+        required: true
+        type: string
+      mode:
+        description: Preview, stage only, or stage and request production approval
+        type: choice
+        default: preview
+        options: [preview, staging, promote]
+      best_trick:
+        description: Include Best Trick as a separate discipline
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: rider-enrichment
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/master' && github.repository == 'wbaxterh/TB-Backend'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: rider-enrichment-staging
+    outputs:
+      head: ${{ steps.batch.outputs.head }}
+      approval: ${{ steps.batch.outputs.approval }}
+      changes: ${{ steps.batch.outputs.changes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: batch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+          INCLUDE_BEST_TRICK: ${{ inputs.best_trick }}
+          MODE: ${{ inputs.mode }}
+          RIDER_KEY: ${{ secrets.RIDER_IMPORT_KEY }}
+        run: bash scripts/rider-batch/dispatch.sh staging
+  production:
+    needs: staging
+    if: inputs.mode == 'promote' && needs.staging.outputs.changes == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: rider-enrichment-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+          INCLUDE_BEST_TRICK: ${{ inputs.best_trick }}
+          MODE: promote
+          EXPECTED_HEAD: ${{ needs.staging.outputs.head }}
+          APPROVAL: ${{ needs.staging.outputs.approval }}
+          RIDER_KEY: ${{ secrets.RIDER_IMPORT_KEY }}
+        run: bash scripts/rider-batch/dispatch.sh production
