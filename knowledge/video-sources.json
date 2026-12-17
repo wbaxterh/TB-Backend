@@ -30,6 +30,13 @@
             { "seconds": 802, "label": "Nick Merlino Flashback Interview", "spot": "el-toro-20" },
             { "seconds": 878, "label": "El Toro History Continued", "spot": "el-toro-20" },
             { "seconds": 1005, "label": "Kanaan Dern Interview", "spot": "el-toro-20" },
+            {
+              "seconds": 2302,
+              "label": "BMX retrospective",
+              "chapterSource": "editorial-marker",
+              "sport": "bmx",
+              "spot": "el-toro-20"
+            },
             { "seconds": 3026, "label": "More 22 Stair History", "spot": "el-toro-22" }
           ]
         }

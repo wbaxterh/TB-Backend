@@ -1,0 +1,75 @@
+[
+  {
+    "id": "dixon-el-toro-noseblunt",
+    "lead": "youtube:HkQeMZ08Rzs:389",
+    "revision": "c7d041ada965d0689f504cec1be7c7148ed93528c650efff2cf0914afddb9d90",
+    "kind": "interview",
+    "seconds": 484,
+    "rider": "Clive Dixon",
+    "trick": "Noseblunt Slide",
+    "question": "Dixon recalls a noseblunt during filming for Saturdays. Find the original cut and verify the rail and direction."
+  },
+  {
+    "id": "dixon-el-toro-nollie-noseblunt",
+    "lead": "youtube:HkQeMZ08Rzs:389",
+    "revision": "c7d041ada965d0689f504cec1be7c7148ed93528c650efff2cf0914afddb9d90",
+    "kind": "interview",
+    "seconds": 518,
+    "rider": "Clive Dixon",
+    "trick": "Noseblunt Slide",
+    "entry": "nollie",
+    "question": "Dixon discusses returning for the nollie variation. Locate the second session and preserve the entry when reviewing the footage."
+  },
+  {
+    "id": "merlino-el-toro-switch-ollie",
+    "lead": "youtube:HkQeMZ08Rzs:802",
+    "revision": "d636d0af4ffd0ef1bc64054c7def5cdb5a4b9f0cf9856d53c3c76e8df3b68790",
+    "kind": "interview",
+    "seconds": 842,
+    "rider": "Nick Merlino",
+    "trick": "Ollie",
+    "stance": "switch",
+    "question": "Match Merlino to a public rider and the Thrasher upload. The earlier falls and later replay angles are not additional landings.",
+    "clip": {
+      "videoId": "dUEjtGv2jz0",
+      "seconds": 55,
+      "name": "ThrasherMagazine",
+      "channelUrl": "https://www.youtube.com/@ThrasherMag",
+      "title": "Magnified: Nick Merlino"
+    }
+  },
+  {
+    "id": "churchill-el-toro-360",
+    "lead": "youtube:HkQeMZ08Rzs:2302",
+    "revision": "66c51d937cf106e2b0d8b2fa0d75c1e383d6cc57042e3c4af7a9f06c95b8c33d",
+    "kind": "retrospective",
+    "seconds": 2302,
+    "rider": "Stevie Churchill",
+    "trick": "360",
+    "question": "Find the original Demolition promo or verify permission for the repost before considering a playback link.",
+    "clip": {
+      "videoId": "0BvbedBPxo4",
+      "seconds": 46,
+      "name": "ONSOMESHIT",
+      "channelUrl": "https://www.youtube.com/@thecomeupbmxnet",
+      "title": "BMX - Stevie Churchill 360s El Toro ( 20 Stairs )"
+    }
+  },
+  {
+    "id": "gautreau-el-toro-tailwhip",
+    "lead": "youtube:HkQeMZ08Rzs:2302",
+    "revision": "66c51d937cf106e2b0d8b2fa0d75c1e383d6cc57042e3c4af7a9f06c95b8c33d",
+    "kind": "retrospective",
+    "seconds": 2318,
+    "rider": "Justin Gautreau",
+    "trick": "Tailwhip",
+    "question": "Cult Crew identifies Lil Juice as Justin Gautreau. Check that alias before creating a rider or credit.",
+    "clip": {
+      "videoId": "hpOFOVA-eaQ",
+      "seconds": 180,
+      "name": "Cult Crew",
+      "channelUrl": "https://www.youtube.com/@CultCrew",
+      "title": "CULTCREW/ 16 YEAR OLD LIL JUICE BATTLES EL TORO"
+    }
+  }
+]
