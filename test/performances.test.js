@@ -1,0 +1,120 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { ObjectId } = require('mongodb');
+const express = require('express');
+const performances = require('../routes/performances');
+
+test('all four directions require current visibility, credit and the same reviewed upload', async (t) => {
+  const row = {
+    _id: new ObjectId(),
+    reviewStatus: 'verified',
+    verifiedAt: new Date(),
+    startSeconds: 10,
+    videoId: 'abcdefghijk',
+    sourceUrl: 'https://example.org/report',
+    notes: 'internal',
+  };
+  for (const key of ['trick', 'rider', 'film', 'spot']) row[`${key}Id`] = new ObjectId();
+  const { validate } = require('../schemas');
+  assert.equal(validate('trick_performances', row).valid, true);
+  assert.equal(
+    validate('trick_performances', { ...row, riderId: String(row.riderId) }).valid,
+    false,
+  );
+  const option = {
+    access: 'free',
+    isOfficialPublisher: true,
+    embedUrl: 'https://www.youtube.com/embed/abcdefghijk',
+    url: 'https://www.youtube.com/watch?v=abcdefghijk',
+  };
+  const credit = { filmId: String(row.filmId), role: 'rider' };
+  const docs = {
+    trick_performances: row,
+    trickipedia: { _id: row.trickId, category: 'Skateboarding', url: 'kickflip', name: 'Kickflip' },
+    spots: { _id: row.spotId, approvalStatus: 'approved', isPublic: true, name: 'Steps' },
+    riders: {
+      _id: row.riderId,
+      reviewStatus: 'published',
+      primarySport: 'skateboarding',
+      couchCredits: [credit],
+    },
+    couch_videos: {
+      _id: row.filmId,
+      isPublished: true,
+      type: 'film',
+      sportTypes: ['skateboarding'],
+      duration: 20,
+      watchOptions: [option],
+    },
+  };
+  const db = {
+    collection(name) {
+      return {
+        find(filter, { projection } = {}) {
+          const doc = docs[name];
+          const ok = Object.entries(filter).every(([k, v]) =>
+            v.$in ? v.$in.includes(doc[k]) : String(v) === String(doc[k]),
+          );
+          return {
+            sort() {
+              return this;
+            },
+            limit() {
+              return this;
+            },
+            async toArray() {
+              return ok
+                ? [
+                    Object.fromEntries(
+                      Object.entries(doc).filter(
+                        ([k]) => !projection || k === '_id' || projection[k],
+                      ),
+                    ),
+                  ]
+                : [];
+            },
+          };
+        },
+      };
+    },
+  };
+  const app = express();
+  app.use(performances(db));
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once('listening', resolve));
+  const get = (kind) =>
+    fetch(`http://127.0.0.1:${server.address().port}/${kind}/${row[`${kind}Id`]}`);
+  for (const kind of ['spot', 'rider', 'film', 'trick']) {
+    const response = await get(kind);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const items = await response.json();
+    assert.deepEqual(
+      items.map((item) => item.id),
+      [String(row._id)],
+    );
+    assert.equal(items[0].notes, undefined);
+    assert.equal(items[0].rider.couchCredits, undefined);
+  }
+  row.stance = 'switch';
+  const [switched] = await (await get('film')).json();
+  assert.equal(switched.trick.name, 'Switch Kickflip');
+  assert.equal(switched.trick.url, 'kickflip');
+  for (const [doc, key, value] of [
+    [row, 'stance', 'unreviewed'],
+    [row, 'reviewStatus', 'draft'],
+    [docs.spots, 'isPublic', false],
+    [docs.spots, 'approvalStatus', 'pending'],
+    [docs.riders, 'reviewStatus', 'draft'],
+    [credit, 'role', 'filmer'],
+    [docs.couch_videos, 'isPublished', false],
+    [option, 'access', 'parts_or_trailer'],
+    [row, 'videoId', '12345678901'],
+    [row, 'startSeconds', 20],
+  ]) {
+    const before = doc[key];
+    doc[key] = value;
+    assert.deepEqual(await (await get('trick')).json(), [], key);
+    doc[key] = before;
+  }
+});

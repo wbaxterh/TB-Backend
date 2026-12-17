@@ -160,6 +160,7 @@ async function startServer() {
   app.use('/api/newsletter', require('./routes/newsletter')(db));
   app.use('/api/bot-chat', require('./routes/botChat')(db));
   app.use('/api/spot-tricks', require('./routes/spotTrickHistory')(db));
+  app.use('/api/performances', require('./routes/performances')(db));
   app.use('/api/stats', require('./routes/stats')(db));
   app.use('/api/analytics', require('./routes/analytics')(db));
   app.use('/api/client', require('./routes/clientSystem')(db));
