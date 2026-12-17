@@ -117,4 +117,23 @@ test('all four directions require current visibility, credit and the same review
     assert.deepEqual(await (await get('trick')).json(), [], key);
     doc[key] = before;
   }
+  const landings = async () => {
+    const response = await fetch(
+      `http://127.0.0.1:${server.address().port}/film/${row.filmId}?include=landings`,
+    );
+    return response.json();
+  };
+  delete row.stance;
+  row.trickId = null;
+  assert.deepEqual(await landings(), []);
+  row.discipline = 'stair-gap';
+  assert.deepEqual(await landings(), []);
+  docs.spots.sportTypes = ['skateboarding'];
+  assert.equal(validate('trick_performances', row).valid, true);
+  assert.deepEqual(await (await get('film')).json(), []);
+  const [gap] = await landings();
+  assert.equal(gap.trick, null);
+  assert.equal(gap.landing, 'Stair gap');
+  credit.role = 'interviewee';
+  assert.deepEqual(await landings(), []);
 });

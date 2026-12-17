@@ -47,7 +47,9 @@ module.exports = {
       ],
       properties: {
         _id: id,
-        trickId: id,
+        trickId: { bsonType: ['objectId', 'null'] },
+        discipline: { enum: ['stair-gap'] },
+        performedOn: str,
         riderId: id,
         filmId: id,
         spotId: id,
