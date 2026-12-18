@@ -136,6 +136,12 @@ function validate(note, lead) {
     'Invalid citation',
   );
   assert(['interview', 'retrospective'].includes(note.kind));
+  if (note.entry !== undefined) {
+    assert(
+      note.entry === 'nollie' && lead.sport === 'skateboarding' && note.stance === undefined,
+      'Unsupported trick entry',
+    );
+  }
   assert(note.question.trim() && note.rider.trim() && note.trick.trim());
   if (note.clip) {
     assert(
@@ -144,6 +150,20 @@ function validate(note, lead) {
         note.clip.seconds >= 0,
     );
     assert(note.clip.videoId !== lead.videoId, 'Expected separate supporting upload');
+    if (note.clip.dateCard !== undefined) {
+      const { seconds, performedOn } = note.clip.dateCard;
+      assert(
+        Number.isSafeInteger(seconds) && seconds >= 0 && seconds < note.clip.seconds,
+        'Date card must precede the performance',
+      );
+      assert(
+        typeof performedOn === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(performedOn) &&
+          Number.isFinite(Date.parse(performedOn)) &&
+          new Date(performedOn).toISOString().startsWith(performedOn),
+        'Invalid date card',
+      );
+    }
   }
 }
 
@@ -180,6 +200,12 @@ async function evidence(report, notes, request = get) {
         entry: note.entry,
         clipUrl,
         clipPublisher: note.clip?.name,
+        ...(note.clip?.dateCard
+          ? {
+              reportedPerformedOn: note.clip.dateCard.performedOn,
+              dateCitation: `https://www.youtube.com/watch?v=${note.clip.videoId}&t=${note.clip.dateCard.seconds}s`,
+            }
+          : {}),
         question: note.question,
         ...matches,
         decision: matches.holds.length ? 'hold' : 'needs_editorial_review',
