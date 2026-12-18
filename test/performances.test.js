@@ -117,6 +117,26 @@ test('all four directions require current visibility, credit and the same review
     assert.deepEqual(await (await get('trick')).json(), [], key);
     doc[key] = before;
   }
+  const video = docs.couch_videos;
+  Object.assign(video, { type: 'edit', slug: 'short-edit', availabilityStatus: 'available' });
+  docs.spots.sportTypes = ['bmx'];
+  assert.deepEqual(await (await get('spot')).json(), []);
+  docs.spots.sportTypes = ['skateboarding'];
+  assert.equal((await (await get('spot')).json())[0].trick.name, 'Switch Kickflip');
+  for (const [doc, key, value] of [
+    [video, 'type', 'trailer'],
+    [video, 'slug', null],
+    [video, 'availabilityStatus', 'unavailable'],
+    [option, 'isOfficialPublisher', false],
+    [credit, 'role', 'filmer'],
+  ]) {
+    const before = doc[key];
+    doc[key] = value;
+    assert.deepEqual(await (await get('rider')).json(), [], key);
+    doc[key] = before;
+  }
+  video.type = 'film';
+  delete docs.spots.sportTypes;
   const landings = async () => {
     const response = await fetch(
       `http://127.0.0.1:${server.address().port}/film/${row.filmId}?include=landings`,

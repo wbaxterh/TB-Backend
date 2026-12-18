@@ -31,6 +31,16 @@ async function loadSport(sport, request) {
   }
   const riders = await catalog(`riders/editorial?sport=${sport}&limit=48`, 'items', request);
   const films = await catalog(`couch/films?sport=${sport}&limit=100`, 'films', request);
+  // The video endpoint returns a bare array. Leave the full-film catalog untouched.
+  for (let page = 1; page <= 100; page++) {
+    const edits = await request(
+      `${api}/couch/videos?type=edit&sport=${sport}&limit=100&page=${page}`,
+    );
+    assert(Array.isArray(edits) && edits.every((edit) => edit.type === 'edit'));
+    films.push(...edits);
+    if (edits.length < 100) break;
+    assert(page < 100, 'Edit page limit exceeded');
+  }
   return { tricks, riders, films };
 }
 
@@ -76,6 +86,7 @@ function resolve(note, lead, { riders, tricks, films }, spot) {
         (row) =>
           row.sportTypes?.includes(sport) &&
           row.isPublished === true &&
+          (row.type !== 'edit' || (row.slug && row.availabilityStatus === 'available')) &&
           row.availabilityStatus !== 'unavailable' &&
           seconds < row.duration &&
           row.watchOptions?.some(

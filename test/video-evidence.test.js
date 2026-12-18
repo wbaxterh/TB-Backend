@@ -51,6 +51,7 @@ async function request(url) {
   if (url.includes('/trickipedia')) return [trick];
   if (url.includes('/spots/')) return spot;
   if (url.includes('/films')) return { films: [film], page: 1, pages: 1, total: 1 };
+  if (url.includes('/videos?type=edit')) return [];
   if (url.includes('/riders/')) return { items: [rider], page: 1, pages: 1, total: 1 };
   throw new Error('Unexpected request');
 }
@@ -64,6 +65,18 @@ test('even a fully matched clip stays in review and never inherits the interview
   assert.match(row.citation, /HkQeMZ08Rzs&t=842s$/);
   assert.match(row.clipUrl, /dUEjtGv2jz0&t=55s$/);
   assert.deepEqual(report, await evidence({ leads: [lead], held: [] }, [note], request));
+});
+test('official edits resolve separately from full films and cannot be substituted by trailers', async () => {
+  const edit = { ...film, type: 'edit', slug: 'magnified', availabilityStatus: 'available' };
+  const run = () =>
+    evidence({ leads: [lead], held: [] }, [note], async (url) => {
+      if (url.includes('/films')) return { films: [], page: 1, pages: 0, total: 0 };
+      if (url.includes('/videos?type=edit')) return [edit];
+      return request(url);
+    });
+  assert.equal((await run()).rows[0].filmId, film._id);
+  edit.watchOptions = [{ ...option, access: 'parts_or_trailer' }];
+  assert.deepEqual((await run()).rows[0].holds, ['missing_official_cut']);
 });
 test('roster-only evidence can suggest an identity but cannot resolve a performance', () => {
   const roster = { ...film, riders: [note.rider], watchOptions: [] };
