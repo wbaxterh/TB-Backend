@@ -7,8 +7,16 @@ const catalogs = {
   rider: ['riders', PUBLIC_RIDER, { canonicalName: 1, slug: 1, primarySport: 1, couchCredits: 1 }],
   film: [
     'couch_videos',
-    PUBLIC_FILM,
-    { title: 1, slug: 1, duration: 1, watchOptions: 1, availabilityStatus: 1, sportTypes: 1 },
+    { ...PUBLIC_FILM, type: { $in: ['film', 'edit'] } },
+    {
+      type: 1,
+      title: 1,
+      slug: 1,
+      duration: 1,
+      watchOptions: 1,
+      availabilityStatus: 1,
+      sportTypes: 1,
+    },
   ],
   spot: ['spots', PUBLIC_SPOT, { name: 1, state: 1, city: 1, sportTypes: 1 }],
 };
@@ -16,6 +24,14 @@ const catalogs = {
 // A timestamp belongs to a specific cut. Never transfer it to a replacement or trailer.
 function present(row, { trick, rider, film, spot }, includeLandings) {
   if (!rider || !film || !spot) return null;
+  if (
+    film.type === 'edit' &&
+    (!film.slug ||
+      film.availabilityStatus !== 'available' ||
+      !Array.isArray(spot.sportTypes) ||
+      !spot.sportTypes.includes(rider.primarySport))
+  )
+    return null;
   // A missing trick lookup must never turn a withdrawn trick into a standalone gap.
   const gap = row.discipline === 'stair-gap';
   if (gap) {
