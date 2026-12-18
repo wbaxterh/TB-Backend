@@ -1,0 +1,53 @@
+{
+  "publishers": [
+    {
+      "name": "Dern Brothers",
+      "channelUrl": "https://www.youtube.com/@DernBrothers",
+      "series": "Spot History",
+      "playlistId": "PLfYbJqbZjm0PTphF2foiPpdb5gtlPpRLH",
+      "sport": "skateboarding",
+      "scope": "public-metadata-only",
+      "videos": [
+        {
+          "videoId": "eJn8v6YdFvw",
+          "title": "Skating El Toro in 2022!? - Spot History Ep. 1",
+          "publishedOn": "2022-09-21",
+          "chapterSource": "auto-generated",
+          "chapters": [
+            { "seconds": 83, "label": "Famous attempts and tricks", "spot": "el-toro-20" },
+            { "seconds": 353, "label": "Modern attempts and NBDs", "spot": "el-toro-20" }
+          ]
+        },
+        {
+          "videoId": "HkQeMZ08Rzs",
+          "title": "Skating El Toro! Ft. Clive Dixon, Madars Apse, and Brandon Burleigh - Spot History Ep. 32",
+          "publishedOn": "2025-05-25",
+          "chapterSource": "video-description",
+          "chapters": [
+            { "seconds": 81, "label": "El Toro Trick History", "spot": "el-toro-20" },
+            { "seconds": 389, "label": "Clive Dixon Interview", "spot": "el-toro-20" },
+            { "seconds": 778, "label": "More El Toro History", "spot": "el-toro-20" },
+            { "seconds": 802, "label": "Nick Merlino Flashback Interview", "spot": "el-toro-20" },
+            { "seconds": 878, "label": "El Toro History Continued", "spot": "el-toro-20" },
+            { "seconds": 1005, "label": "Kanaan Dern Interview", "spot": "el-toro-20" },
+            {
+              "seconds": 2302,
+              "label": "BMX retrospective",
+              "chapterSource": "editorial-marker",
+              "sport": "bmx",
+              "spot": "el-toro-20"
+            },
+            { "seconds": 3026, "label": "More 22 Stair History", "spot": "el-toro-22" }
+          ]
+        }
+      ]
+    }
+  ],
+  "spots": {
+    "el-toro-20": { "id": "69a75fdb39cad265ad8082a1", "name": "El Toro High School 20 Stair" },
+    "el-toro-22": {
+      "id": "69a75fd539cad265ad80829d",
+      "name": "El Toro Tennis Courts 22 Stair Rail"
+    }
+  }
+}

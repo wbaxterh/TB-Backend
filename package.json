@@ -10,6 +10,8 @@
     "rag:index": "node scripts/index-kaori-rag.js",
     "rag:query": "node scripts/query-kaori-rag.js",
     "rag:evaluate": "node scripts/evaluate-companion-rag.js",
+    "knowledge:video-review": "node scripts/review-video-sources.js",
+    "knowledge:evidence": "node scripts/review-video-evidence.js",
     "graph:audit": "node scripts/audit-companion-graph.js",
     "graph:build": "node scripts/build-companion-graph.js",
     "graph:query": "node scripts/query-companion-graph.js",
