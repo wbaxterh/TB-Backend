@@ -51,6 +51,15 @@ function present(row, { trick, rider, film, spot }, includeLandings) {
     return null;
   }
   if (row.stance !== undefined && row.stance !== 'switch') return null;
+  if (
+    row.entry !== undefined &&
+    (row.entry !== 'nollie' ||
+      gap ||
+      row.stance !== undefined ||
+      rider.primarySport !== 'skateboarding')
+  )
+    return null;
+  const prefix = row.entry === 'nollie' ? 'Nollie' : row.stance === 'switch' ? 'Switch' : null;
   const { videoId, startSeconds, sourceUrl, verifiedAt } = row;
   if (
     !/^[\w-]{11}$/.test(videoId) ||
@@ -89,7 +98,7 @@ function present(row, { trick, rider, film, spot }, includeLandings) {
       : {}),
     ...(gap
       ? { trick: null, landing: 'Stair gap', sport: rider.primarySport }
-      : { trick: row.stance === 'switch' ? { ...trick, name: `Switch ${trick.name}` } : trick }),
+      : { trick: prefix ? { ...trick, name: `${prefix} ${trick.name}` } : trick }),
     spot: { _id: spot._id, name: spot.name, state: spot.state, city: spot.city },
     rider: { slug: rider.slug, name: rider.canonicalName },
     film: { slug: film.slug, title: film.title },

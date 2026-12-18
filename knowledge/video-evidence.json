@@ -7,7 +7,15 @@
     "seconds": 484,
     "rider": "Clive Dixon",
     "trick": "Noseblunt Slide",
-    "question": "Dixon recalls a noseblunt during filming for Saturdays. Find the original cut and verify the rail and direction."
+    "question": "Match the opening noseblunt from the Saturdays session to the credited El Toro Relapse edit. Leave direction unspecified.",
+    "clip": {
+      "videoId": "nswICjA4ZYg",
+      "seconds": 17,
+      "dateCard": { "seconds": 14, "performedOn": "2017-08-16" },
+      "name": "ThrasherMagazine",
+      "channelUrl": "https://www.youtube.com/@ThrasherMag",
+      "title": "Clive Dixon's \"El Toro Relapse\" Video"
+    }
   },
   {
     "id": "dixon-el-toro-nollie-noseblunt",
@@ -18,7 +26,15 @@
     "rider": "Clive Dixon",
     "trick": "Noseblunt Slide",
     "entry": "nollie",
-    "question": "Dixon discusses returning for the nollie variation. Locate the second session and preserve the entry when reviewing the footage."
+    "question": "Match the nollie return to the same credited edit. Exclude earlier falls and the replay at 3:30.",
+    "clip": {
+      "videoId": "nswICjA4ZYg",
+      "seconds": 199,
+      "dateCard": { "seconds": 36, "performedOn": "2018-03-18" },
+      "name": "ThrasherMagazine",
+      "channelUrl": "https://www.youtube.com/@ThrasherMag",
+      "title": "Clive Dixon's \"El Toro Relapse\" Video"
+    }
   },
   {
     "id": "merlino-el-toro-switch-ollie",
