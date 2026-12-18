@@ -1,0 +1,19 @@
+{
+  "batchId": "dot-alec-majerus-xgames-2019-20261217",
+  "riders": [
+    {
+      "slug": "alec-majerus-skateboarding",
+      "canonicalName": "Alec Majerus",
+      "primarySport": "skateboarding",
+      "contestHistory": [
+        {
+          "contest": "X Games Minneapolis - Men's Skateboard Street Best Trick",
+          "year": 2019,
+          "placementNumber": 6,
+          "publisher": "X Games",
+          "sourceUrl": "https://www.xgames.com/athletes/alec-majerus/"
+        }
+      ]
+    }
+  ]
+}
