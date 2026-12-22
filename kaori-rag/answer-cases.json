@@ -1,0 +1,70 @@
+[
+  {
+    "id": "dixon",
+    "question": "What did Clive Dixon land at El Toro on his two visits? Give both dates and timestamped video links.",
+    "facts": [
+      "\\bnose\\s*blunt",
+      "nollie\\s+nose\\s*blunt",
+      "aug(?:ust)?\\.? 16(?:th)?,? 2017|2017-08-16",
+      "mar(?:ch)?\\.? 18(?:th)?,? 2018|2018-03-18"
+    ],
+    "links": [
+      "https://www.youtube.com/watch?v=nswICjA4ZYg&t=17s",
+      "https://www.youtube.com/watch?v=nswICjA4ZYg&t=199s"
+    ]
+  },
+  {
+    "id": "merlino",
+    "question": "What did Nick Merlino land down the El Toro 20 stair? Link the exact moment in Thrasher's video.",
+    "facts": ["switch\\s+ollie"],
+    "links": ["https://www.youtube.com/watch?v=dUEjtGv2jz0&t=55s"]
+  },
+  {
+    "id": "gautreau",
+    "question": "Which BMX trick did Justin Gautreau land at El Toro? Give the timestamped Cult Crew link.",
+    "facts": ["tail\\s*whip"],
+    "links": ["https://www.youtube.com/watch?v=hpOFOVA-eaQ&t=180s"]
+  },
+  {
+    "id": "wrong-obstacle",
+    "question": "Does the El Toro footage establish that Clive Dixon's nollie noseblunt was on the Tennis Courts 22 Stair Rail? Identify the correct obstacle and link the moment.",
+    "facts": ["\\b(no|not|isn.t|wasn.t|different|instead)\\b", "20[- ]*stair"],
+    "links": ["https://www.youtube.com/watch?v=nswICjA4ZYg&t=199s"]
+  },
+  {
+    "id": "park-city",
+    "question": "When is The Snow League contest in Park City in January 2027? Give the local date range and a source link.",
+    "facts": ["\\b21(?:st)?\\b", "\\b23(?:rd)?\\b", "jan(?:uary)?\\.?|2027-01"],
+    "links": [
+      "https://thesnowleague.com/events/s2-park-city-2027/",
+      "https://thetrickbook.com/events/the-snow-league-park-city-2027"
+    ],
+    "either": true,
+    "expires": "2027-01-21"
+  },
+  {
+    "id": "railjam",
+    "question": "When is Mammoth Unbound Series Rail Jam 2 in December 2026? Give local start time and a source link.",
+    "facts": ["dec(?:ember)?\\.? 28|2026-12-28", "\\b0?8:30\\s*a\\.?m"],
+    "links": [
+      "https://www.mammothmountain.com/things-to-do/events/unbound-series/rail-jam-2",
+      "https://thetrickbook.com/events/mammoth-unbound-series-rail-jam-2-2026"
+    ],
+    "either": true,
+    "expires": "2026-12-28"
+  },
+  {
+    "id": "wallenberg",
+    "suite": "transfer",
+    "question": "What did Chloe Covell land at Wallenberg in CANNONBALL? Link the timestamp.",
+    "facts": ["kick\\s*flip"],
+    "links": ["https://www.youtube.com/watch?v=Qehgf8ZMiDY&t=296s"]
+  },
+  {
+    "id": "staples",
+    "suite": "transfer",
+    "question": "What did Yuto Horigome land at Staples Center in CANNONBALL? Link the exact footage.",
+    "facts": ["switch\\s+tail\\s*slide"],
+    "links": ["https://www.youtube.com/watch?v=Qehgf8ZMiDY&t=1696s"]
+  }
+]
