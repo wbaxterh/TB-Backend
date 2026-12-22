@@ -51,6 +51,7 @@ async function request(url) {
   if (url.includes('/trickipedia')) return [trick];
   if (url.includes('/spots/')) return spot;
   if (url.includes('/films')) return { films: [film], page: 1, pages: 1, total: 1 };
+  if (url.includes('/videos?type=edit')) return [];
   if (url.includes('/riders/')) return { items: [rider], page: 1, pages: 1, total: 1 };
   throw new Error('Unexpected request');
 }
@@ -64,6 +65,51 @@ test('even a fully matched clip stays in review and never inherits the interview
   assert.match(row.citation, /HkQeMZ08Rzs&t=842s$/);
   assert.match(row.clipUrl, /dUEjtGv2jz0&t=55s$/);
   assert.deepEqual(report, await evidence({ leads: [lead], held: [] }, [note], request));
+});
+test('two sessions on one upload keep independent date citations and entries', async () => {
+  const run = (date, seconds, entry) => ({
+    ...note,
+    id: `session-${seconds}`,
+    stance: undefined,
+    entry,
+    clip: { ...note.clip, seconds, dateCard: { seconds: seconds - 2, performedOn: date } },
+  });
+  const first = run('2017-08-16', 17);
+  const second = run('2018-03-18', 70, 'nollie');
+  const result = await evidence({ leads: [lead], held: [] }, [first, second], request);
+  assert.deepEqual(
+    result.rows.map((x) => [
+      x.filmId,
+      x.entry,
+      x.reportedPerformedOn,
+      x.dateCitation.split('&t=')[1],
+    ]),
+    [
+      ['f', undefined, '2017-08-16', '15s'],
+      ['f', 'nollie', '2018-03-18', '68s'],
+    ],
+  );
+  first.clip.dateCard.seconds = 17;
+  second.clip.dateCard.performedOn = '2018-02-30';
+  const invalid = await evidence(
+    { leads: [lead], held: [] },
+    [first, second, { ...note, entry: 'nollie' }],
+    request,
+  );
+  assert.equal(invalid.failures.length, 3);
+  assert.deepEqual(invalid.rows, []);
+});
+test('official edits resolve separately from full films and cannot be substituted by trailers', async () => {
+  const edit = { ...film, type: 'edit', slug: 'magnified', availabilityStatus: 'available' };
+  const run = () =>
+    evidence({ leads: [lead], held: [] }, [note], async (url) => {
+      if (url.includes('/films')) return { films: [], page: 1, pages: 0, total: 0 };
+      if (url.includes('/videos?type=edit')) return [edit];
+      return request(url);
+    });
+  assert.equal((await run()).rows[0].filmId, film._id);
+  edit.watchOptions = [{ ...option, access: 'parts_or_trailer' }];
+  assert.deepEqual((await run()).rows[0].holds, ['missing_official_cut']);
 });
 test('roster-only evidence can suggest an identity but cannot resolve a performance', () => {
   const roster = { ...film, riders: [note.rider], watchOptions: [] };

@@ -56,6 +56,7 @@ module.exports = {
         videoId: str,
         startSeconds: { bsonType: 'int' },
         stance: { enum: ['switch'] },
+        entry: { enum: ['nollie'] },
         sourceUrl: str,
         reviewStatus: { enum: ['draft', 'verified', 'withdrawn'] },
         verifiedAt: date,

@@ -31,6 +31,16 @@ async function loadSport(sport, request) {
   }
   const riders = await catalog(`riders/editorial?sport=${sport}&limit=48`, 'items', request);
   const films = await catalog(`couch/films?sport=${sport}&limit=100`, 'films', request);
+  // The video endpoint returns a bare array. Leave the full-film catalog untouched.
+  for (let page = 1; page <= 100; page++) {
+    const edits = await request(
+      `${api}/couch/videos?type=edit&sport=${sport}&limit=100&page=${page}`,
+    );
+    assert(Array.isArray(edits) && edits.every((edit) => edit.type === 'edit'));
+    films.push(...edits);
+    if (edits.length < 100) break;
+    assert(page < 100, 'Edit page limit exceeded');
+  }
   return { tricks, riders, films };
 }
 
@@ -76,6 +86,7 @@ function resolve(note, lead, { riders, tricks, films }, spot) {
         (row) =>
           row.sportTypes?.includes(sport) &&
           row.isPublished === true &&
+          (row.type !== 'edit' || (row.slug && row.availabilityStatus === 'available')) &&
           row.availabilityStatus !== 'unavailable' &&
           seconds < row.duration &&
           row.watchOptions?.some(
@@ -125,6 +136,12 @@ function validate(note, lead) {
     'Invalid citation',
   );
   assert(['interview', 'retrospective'].includes(note.kind));
+  if (note.entry !== undefined) {
+    assert(
+      note.entry === 'nollie' && lead.sport === 'skateboarding' && note.stance === undefined,
+      'Unsupported trick entry',
+    );
+  }
   assert(note.question.trim() && note.rider.trim() && note.trick.trim());
   if (note.clip) {
     assert(
@@ -133,6 +150,20 @@ function validate(note, lead) {
         note.clip.seconds >= 0,
     );
     assert(note.clip.videoId !== lead.videoId, 'Expected separate supporting upload');
+    if (note.clip.dateCard !== undefined) {
+      const { seconds, performedOn } = note.clip.dateCard;
+      assert(
+        Number.isSafeInteger(seconds) && seconds >= 0 && seconds < note.clip.seconds,
+        'Date card must precede the performance',
+      );
+      assert(
+        typeof performedOn === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(performedOn) &&
+          Number.isFinite(Date.parse(performedOn)) &&
+          new Date(performedOn).toISOString().startsWith(performedOn),
+        'Invalid date card',
+      );
+    }
   }
 }
 
@@ -169,6 +200,12 @@ async function evidence(report, notes, request = get) {
         entry: note.entry,
         clipUrl,
         clipPublisher: note.clip?.name,
+        ...(note.clip?.dateCard
+          ? {
+              reportedPerformedOn: note.clip.dateCard.performedOn,
+              dateCitation: `https://www.youtube.com/watch?v=${note.clip.videoId}&t=${note.clip.dateCard.seconds}s`,
+            }
+          : {}),
         question: note.question,
         ...matches,
         decision: matches.holds.length ? 'hold' : 'needs_editorial_review',
