@@ -19,6 +19,7 @@ const eventUrl = (event) => (event?.slug ? `${WEB_BASE}/events/${event.slug}` : 
 // ============================================
 
 const TOOL_DEFINITIONS = [
+  require('./services/coachPreview').tool,
   {
     type: 'function',
     function: {
@@ -1007,6 +1008,8 @@ async function executeToolCall(toolName, args, db, senderId) {
       return await searchSpots(args, db);
     case 'search_events':
       return await searchEvents(args, db);
+    case 'preview_coach_plan':
+      return require('./services/coachPreview').previewCoachPlan(args, db);
     case 'search_trickipedia':
       return await searchTrickipedia(args, db);
     case 'search_films':

@@ -149,6 +149,17 @@ async function startServer() {
   app.use('/api/spots', require('./routes/spots')(db));
   app.use('/api/spotlists', require('./routes/spotlists')(db));
   app.use('/api/events', require('./routes/events')(db));
+  app.use(
+    '/api/coach',
+    rateLimit({
+      windowMs: 60000,
+      max: 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Please wait a minute before previewing another plan.' },
+    }),
+    require('./routes/coach')(db),
+  );
   app.use('/api/shops', require('./routes/shops')(db));
   app.use('/api/payments', require('./routes/payments')(db));
   app.use('/api/media', require('./routes/media')(db));
