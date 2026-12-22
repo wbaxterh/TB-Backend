@@ -144,6 +144,18 @@ test('all four directions require current visibility, credit and the same review
     return response.json();
   };
   delete row.stance;
+  row.entry = 'nollie';
+  assert.equal(validate('trick_performances', row).valid, true);
+  const [nollie] = await landings();
+  assert.equal(nollie.trick.name, 'Nollie Kickflip');
+  assert.equal(nollie.trick.url, 'kickflip');
+  assert.equal(nollie.trick._id, String(row.trickId));
+  row.stance = 'switch';
+  assert.deepEqual(await landings(), []);
+  delete row.stance;
+  row.entry = 'unknown';
+  assert.deepEqual(await landings(), []);
+  delete row.entry;
   row.trickId = null;
   assert.deepEqual(await landings(), []);
   row.discipline = 'stair-gap';
@@ -161,6 +173,7 @@ test('all four directions require current visibility, credit and the same review
   assert.equal((await landings())[0].performedOn, undefined);
   for (const [doc, key, value] of [
     [row, 'stance', 'switch'],
+    [row, 'entry', 'nollie'],
     [row, 'trickId', docs.trickipedia._id],
     [docs.spots, 'sportTypes', ['scooter']],
     [docs.spots, 'sportTypes', 'skateboarding'],
