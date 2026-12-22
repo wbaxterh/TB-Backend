@@ -105,6 +105,37 @@ function present(row, { trick, rider, film, spot }, includeLandings) {
   };
 }
 
+async function verifiedPerformances(db, filter, includeLandings) {
+  const rows = await db
+    .collection('trick_performances')
+    .find({ ...filter, reviewStatus: 'verified' })
+    .sort({ verifiedAt: -1, _id: 1 })
+    .limit(50)
+    .toArray();
+  if (!rows.length) return [];
+  const maps = {};
+  await Promise.all(
+    Object.entries(catalogs).map(async ([key, [collection, visibility, projection]]) => {
+      const ids = rows.map((row) => row[`${key}Id`]).filter((value) => value instanceof ObjectId);
+      const docs = await db
+        .collection(collection)
+        .find({ ...visibility, _id: { $in: ids } }, { projection })
+        .toArray();
+      maps[key] = new Map(docs.map((doc) => [String(doc._id), doc]));
+    }),
+  );
+  const items = rows.map((row) =>
+    present(
+      row,
+      Object.fromEntries(
+        Object.keys(catalogs).map((key) => [key, maps[key].get(String(row[`${key}Id`]))]),
+      ),
+      includeLandings,
+    ),
+  );
+  return items.filter(Boolean);
+}
+
 module.exports = (db) => {
   const router = express.Router();
   router.get('/:kind/:id', async (req, res) => {
@@ -112,36 +143,13 @@ module.exports = (db) => {
     const { kind, id } = req.params;
     if (!Object.hasOwn(catalogs, kind) || !/^[a-f0-9]{24}$/i.test(id)) return res.sendStatus(400);
     try {
-      const rows = await db
-        .collection('trick_performances')
-        .find({ [`${kind}Id`]: new ObjectId(id), reviewStatus: 'verified' })
-        .sort({ verifiedAt: -1, _id: 1 })
-        .limit(50)
-        .toArray();
-      if (!rows.length) return res.json([]);
-      const maps = {};
-      await Promise.all(
-        Object.entries(catalogs).map(async ([key, [collection, visibility, projection]]) => {
-          const ids = rows
-            .map((row) => row[`${key}Id`])
-            .filter((value) => value instanceof ObjectId);
-          const docs = await db
-            .collection(collection)
-            .find({ ...visibility, _id: { $in: ids } }, { projection })
-            .toArray();
-          maps[key] = new Map(docs.map((doc) => [String(doc._id), doc]));
-        }),
-      );
-      const items = rows.map((row) =>
-        present(
-          row,
-          Object.fromEntries(
-            Object.keys(catalogs).map((key) => [key, maps[key].get(String(row[`${key}Id`]))]),
-          ),
+      return res.json(
+        await verifiedPerformances(
+          db,
+          { [`${kind}Id`]: new ObjectId(id) },
           req.query.include === 'landings',
         ),
       );
-      return res.json(items.filter(Boolean));
     } catch (error) {
       console.error('Performance lookup failed:', error.message);
       return res.sendStatus(503);
@@ -149,3 +157,4 @@ module.exports = (db) => {
   });
   return router;
 };
+module.exports.verifiedPerformances = verifiedPerformances;

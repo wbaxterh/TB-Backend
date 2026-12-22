@@ -370,6 +370,25 @@ function safeRegex(value) {
   return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function venueDates(event) {
+  if (!event.timezone) return {};
+  try {
+    const format = new Intl.DateTimeFormat('en-US', {
+      timeZone: event.timezone,
+      dateStyle: 'long',
+      ...(!event.timeTba ? { timeStyle: 'short' } : {}),
+    });
+    return {
+      timezone: event.timezone,
+      localStart: format.format(event.startAt),
+      localEnd: event.endAt ? format.format(event.endAt) : null,
+      timeTba: !!event.timeTba,
+    };
+  } catch {
+    return {};
+  }
+}
+
 async function searchEvents(args, db) {
   try {
     const { start, end } = eventDateRange(args.date_range);
@@ -378,8 +397,21 @@ async function searchEvents(args, db) {
       { startAt: { $gte: start, $lt: end } },
     ];
     if (args.query) {
-      const rx = { $regex: safeRegex(args.query), $options: 'i' };
-      and.push({ $or: [{ title: rx }, { series: rx }, { 'organizer.name': rx }] });
+      const query = String(args.query).trim().slice(0, 100);
+      const rx = {
+        $regex: safeRegex(query).replace(/rail[- ]?jams?\b/gi, 'rail[- ]?jams?'),
+        $options: 'i',
+      };
+      and.push({
+        $or: [
+          { title: rx },
+          { series: rx },
+          { 'organizer.name': rx },
+          { eventKinds: rx },
+          { disciplines: rx },
+          { aliases: rx },
+        ],
+      });
     }
     if (args.sport) and.push({ sports: String(args.sport).toLowerCase() });
     for (const field of ['city', 'region', 'country']) {
@@ -400,6 +432,8 @@ async function searchEvents(args, db) {
         title: event.title,
         startsAt: event.startAt,
         endsAt: event.endAt || null,
+        ...venueDates(event),
+        sourceUrl: /^https:\/\/[^\s]+$/i.test(event.sourceUrl) ? event.sourceUrl : undefined,
         sports: event.sports || [],
         eventKinds: event.eventKinds || [],
         location: [event.venue?.name, event.venue?.city, event.venue?.region, event.venue?.country]
@@ -412,7 +446,7 @@ async function searchEvents(args, db) {
       searchedRange: { start: start.toISOString(), end: end.toISOString() },
       important:
         events.length > 0
-          ? 'These are current records from the live TrickBook event calendar. Recommend the strongest matches and include each webUrl as a clickable TrickBook link. Never say you lack a live calendar.'
+          ? 'These are current records from the live TrickBook event calendar. Use localStart and localEnd for venue dates, never the UTC day. If timeTba, give dates only. Do not infer registration from unknown status. Include webUrl and the official sourceUrl if provided.'
           : 'The live TrickBook calendar has no matching events in this exact window. Say that clearly, then ask whether to broaden the location, sport, or date range.',
     };
   } catch (err) {
