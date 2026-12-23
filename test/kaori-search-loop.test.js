@@ -150,6 +150,46 @@ function mockModel(t, responder) {
   return requests;
 }
 
+test('a short coaching follow-up can plan a session without leaving chat', async (t) => {
+  const { callOpenRouter } = require('../kaori-ai-response');
+  const input = {
+    sport: 'skateboarding',
+    goal: 'Ollie',
+    skills: [{ name: 'Ollie', landed: 2, attempts: 10 }],
+    availability: [6],
+  };
+  const requests = mockModel(t, (round) =>
+    round === 1
+      ? {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            {
+              id: 'plan',
+              type: 'function',
+              function: { name: 'preview_coach_plan', arguments: JSON.stringify(input) },
+            },
+          ],
+        }
+      : { role: 'assistant', content: 'Practice your pop.' },
+  );
+  await callOpenRouter(
+    [
+      { role: 'user', content: 'Coach me on skateboarding. Ollie 2 of 10.' },
+      { role: 'assistant', content: 'Which days can you ride?' },
+      { role: 'user', content: 'Saturdays' },
+    ],
+    '',
+    null,
+    trickDatabase([]),
+    '',
+  );
+  assert.match(requests[0].messages[0].content, /preview_coach_plan/);
+  const result = JSON.parse(requests[1].messages.find((m) => m.role === 'tool').content);
+  assert.equal(result.sessions.length, 4);
+  assert.equal(result.sessions[0].focus, 'Ollie');
+});
+
 function searchCall(round) {
   return {
     role: 'assistant',

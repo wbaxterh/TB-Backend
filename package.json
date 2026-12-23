@@ -9,6 +9,8 @@
     "mcp": "node mcp/trickbook-mcp.js",
     "rag:index": "node scripts/index-kaori-rag.js",
     "rag:query": "node scripts/query-kaori-rag.js",
+    "kaori:compare": "node scripts/compare-kaori.js",
+    "events:discover": "node scripts/discover-contests.js",
     "rag:evaluate": "node scripts/evaluate-companion-rag.js",
     "knowledge:video-review": "node scripts/review-video-sources.js",
     "knowledge:evidence": "node scripts/review-video-evidence.js",

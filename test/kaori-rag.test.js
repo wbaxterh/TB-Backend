@@ -3,7 +3,7 @@ const test = require('node:test');
 
 const { DIMENSIONS, embed, embedMany } = require('../kaori-rag/embedding');
 const { SOURCES, makeDocument } = require('../kaori-rag/documents');
-const { querySourceTypes, queryTerms } = require('../kaori-rag/kaori-query');
+const { querySourceTypes, queryTerms, keywordSearch } = require('../kaori-rag/kaori-query');
 
 test('knowledge documents have stable identity, content, and hashes', () => {
   const first = makeDocument(
@@ -59,10 +59,45 @@ test('hybrid retrieval keeps meaningful platform search terms', () => {
 });
 
 test('retrieval infers source intent before ranking broad lexical matches', () => {
+  assert.deepEqual(querySourceTypes('Ollie skateboarding tutorial'), ['trick']);
   assert.deepEqual(querySourceTypes('What TrickBook films feature Forest Bailey?'), ['film']);
   assert.deepEqual(querySourceTypes('Find a skate spot in Brooklyn'), ['spot']);
   assert.deepEqual(querySourceTypes('Show me an upcoming contest'), ['event']);
   assert.deepEqual(querySourceTypes('Tell me about Forest Bailey'), []);
+});
+
+test('a rider profile can beat earlier film credits without replacing explicit film results', async () => {
+  const film = {
+    sourceType: 'film',
+    sourceId: '1',
+    title: 'Winter',
+    content: 'Shaun White snowboarding',
+  };
+  const rider = { sourceType: 'rider', sourceId: '2', title: 'Shaun White', sport: 'snowboarding' };
+  const collection = {
+    find(filter) {
+      const other = {
+        sourceType: 'film',
+        sourceId: '3',
+        title: 'White Rhino',
+        content: 'Other films',
+      };
+      const rows = [other, film, rider].filter(
+        (row) =>
+          (!filter.sourceType || filter.sourceType.$in.includes(row.sourceType)) &&
+          (filter.title
+            ? filter.title.$in.some((re) => re.test(row.title))
+            : filter.$or.some((part) =>
+                Object.entries(part).some(([field, re]) => re.test(row[field] || '')),
+              )),
+      );
+      return { project: () => ({ limit: (n) => ({ toArray: async () => rows.slice(0, n) }) }) };
+    },
+  };
+  const [profile] = await keywordSearch(collection, 'Shaun White snowboarding', 1);
+  assert.equal(profile.sourceId, rider.sourceId);
+  const [credit] = await keywordSearch(collection, 'Shaun White films', 1, ['film']);
+  assert.equal(credit.sourceId, film.sourceId);
 });
 
 test('embedding model returns normalized Atlas-compatible vectors', async () => {
