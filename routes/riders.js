@@ -112,7 +112,8 @@ module.exports = (db) => {
 
   router.get('/editorial/:slug', async (req, res) => {
     const slug = String(req.params.slug || '').trim();
-    if (slug.length > 120 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    // Match the Unicode letters and numbers preserved by normalizeIdentityPart.
+    if (slug.length > 120 || !/^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(slug)) {
       return res.status(400).send({ error: 'Invalid rider slug' });
     }
 

@@ -381,6 +381,7 @@ async function enrichEditorialRiderBatch({
   production = false,
   canary,
   dryRunEvidence,
+  strictContestBatch = false,
   now = new Date(),
 }) {
   if (db.databaseName && db.databaseName !== databaseName) {
@@ -475,6 +476,46 @@ async function enrichEditorialRiderBatch({
     details: results,
   };
 
+  if (strictContestBatch) {
+    for (const { slug, data } of enrichments) {
+      const rider = existingRiders.get(slug);
+      if (
+        !rider ||
+        rider.profileType !== 'editorial' ||
+        rider.claimStatus !== 'unclaimed' ||
+        rider.reviewStatus !== 'published' ||
+        rider.canonicalName !== data.canonicalName ||
+        rider.primarySport !== data.primarySport ||
+        !Array.isArray(data.contestHistory) ||
+        Object.keys(data).some(
+          (k) => !['slug', 'canonicalName', 'primarySport', 'contestHistory'].includes(k),
+        )
+      ) {
+        throw new Error('Unexpected rider or fields in contest batch');
+      }
+    }
+    if (
+      result.errors ||
+      result.notFound ||
+      results.some((r) => !['enrichable', 'no_changes'].includes(r.status))
+    ) {
+      throw new Error('Incomplete contest batch');
+    }
+    if (apply) {
+      const fingerprint = (details) =>
+        payloadHash(
+          details.map(({ slug, status, riderId, changes }) => ({
+            slug,
+            status,
+            riderId,
+            history: changes?.contestHistory?.value.slice(0, -changes.contestHistory.added),
+            added: changes?.contestHistory?.added,
+          })),
+        );
+      if (fingerprint(results) !== fingerprint(dryRunEvidence.details))
+        throw new Error('Contest preview changed');
+    }
+  }
   if (!apply || updateOperations.length === 0) {
     return result;
   }
@@ -486,8 +527,27 @@ async function enrichEditorialRiderBatch({
   const session = client.startSession();
   try {
     await session.withTransaction(async () => {
-      for (const { riderId, updateDoc } of updateOperations) {
-        await db.collection('riders').updateOne({ _id: riderId }, updateDoc, { session });
+      result.enriched = 0;
+      for (const { riderId, updateDoc, slug } of updateOperations) {
+        const filter = { _id: riderId };
+        if (strictContestBatch) {
+          const original = existingRiders.get(slug);
+          for (const field of [
+            'slug',
+            'canonicalName',
+            'primarySport',
+            'reviewStatus',
+            'claimStatus',
+            'profileType',
+            'contestHistory',
+            'notableResults',
+          ]) {
+            filter[field] = original[field] === undefined ? { $exists: false } : original[field];
+          }
+        }
+        const write = await db.collection('riders').updateOne(filter, updateDoc, { session });
+        if (strictContestBatch && write.matchedCount !== 1)
+          throw new Error('Rider changed during import');
         result.enriched++;
       }
     });
