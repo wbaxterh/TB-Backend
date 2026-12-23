@@ -71,19 +71,12 @@ function parseCards(html) {
 async function fetchXGamesEvents() {
   const all = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
-    let data;
-    try {
-      const res = await axios.get(ENDPOINT, {
-        params: { page },
-        headers: { 'User-Agent': UA, Accept: 'application/json' },
-        timeout: 15000,
-      });
-      data = res.data;
-    } catch (err) {
-      console.error(`[events:xgames] fetch page ${page} failed:`, err.message);
-      break;
-    }
-    if (!data || typeof data.content !== 'string') break;
+    const { data } = await axios.get(ENDPOINT, {
+      params: { page },
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      timeout: 15000,
+    });
+    if (typeof data?.content !== 'string') throw new Error(`Invalid X Games page ${page}`);
     all.push(...parseCards(data.content));
     if (!data.has_next_page) break;
   }
