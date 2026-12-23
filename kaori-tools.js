@@ -1,6 +1,7 @@
 const { ObjectId, DBRef } = require('mongodb');
 const { PUBLIC_SPOT } = require('./services/publicKnowledge');
 const { isComplete } = require('./services/graph/progression');
+const { regionFilter } = require('./services/eventRegion');
 const KNOWLEDGE = require('./kaori-knowledge.json');
 const companionGraph = require('./companion-graph/graph');
 
@@ -415,7 +416,8 @@ async function searchEvents(args, db) {
       });
     }
     if (args.sport) and.push({ sports: String(args.sport).toLowerCase() });
-    for (const field of ['city', 'region', 'country']) {
+    if (args.region) and.push(regionFilter(String(args.region).slice(0, 64)));
+    for (const field of ['city', 'country']) {
       if (args[field]) {
         and.push({ [`venue.${field}`]: { $regex: safeRegex(args[field]), $options: 'i' } });
       }

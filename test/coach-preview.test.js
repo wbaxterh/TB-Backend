@@ -72,6 +72,7 @@ test('coach schedules a struggling prerequisite first and uses venue dates for t
   assert(!filters.trickipedia.category.test('Snowboarding'));
   assert.equal(filters.events.status, 'scheduled');
   assert(filters.events['venue.region'].test('ca'));
+  assert(filters.events['venue.region'].test('California'));
   assert(!filters.events['venue.region'].test('Canada'));
   assert.deepEqual(
     plan.events.map((e) => e.date),
@@ -79,6 +80,56 @@ test('coach schedules a struggling prerequisite first and uses venue dates for t
   );
   assert.equal(plan.events[0].registrationStatus, 'invite_only');
   assert.equal(plan.events[0].eligibility, 'unknown');
+});
+test('snowboard terms resolve only unique same-sport guides and include a bounded cue', async () => {
+  const cue = 'Start on a wide, low box with a straight exit.';
+  const rows = [
+    {
+      _id: 'one',
+      name: 'Boardslide (Snowboard)',
+      url: 'boardslide-snowboard',
+      steps: [`Setup | ${cue}`],
+    },
+    {
+      _id: 'two',
+      name: 'Frontside Boardslide (Snowboard)',
+      url: 'frontside-boardslide',
+      steps: ['https://example.com'],
+      progression: { prerequisites: [{ trickId: 'one', research: { status: 'reviewed' } }] },
+    },
+  ];
+  const db = {
+    collection: (name) => ({
+      find: (q) => ({
+        limit() {
+          return this;
+        },
+        sort() {
+          return this;
+        },
+        async toArray() {
+          if (name === 'events') return [];
+          return rows.filter(
+            (r) => q.category.test('Snowboarding') && q.name.$in.some((rx) => rx.test(r.name)),
+          );
+        },
+      }),
+    }),
+  };
+  const request = {
+    ...input,
+    sport: 'snowboarding',
+    goal: 'Front board',
+    skills: ['Boardslide', 'Front board'].map((name) => ({ name, landed: 1, attempts: 10 })),
+  };
+  const plan = await previewCoachPlan(request, db);
+  assert.equal(plan.guides.length, 2);
+  const guide = plan.guides.find((g) => g.name === 'Boardslide');
+  assert.equal(guide.cue, cue);
+  assert.equal(guide.foundationFor, 'Front board');
+  assert.equal(plan.guides.find((g) => g.name === 'Front board').cue, undefined);
+  rows.push({ ...rows[0], _id: 'three', name: 'Boardslide' });
+  assert.equal((await previewCoachPlan(request, db)).guides.length, 1);
 });
 test('chat tool and web preview agree even if calendar and guides are unavailable', async (t) => {
   const app = express();

@@ -1,5 +1,6 @@
 const { buildCoachPlan } = require('./coach');
 const escapeRegex = require('../utils/escapeRegex');
+const { regionFilter } = require('./eventRegion');
 
 const sports = [
   'skateboarding',
@@ -45,12 +46,37 @@ const tool = {
         startDate: { type: 'string', description: 'YYYY-MM-DD if requested, otherwise omit' },
         region: {
           type: 'string',
-          description: 'Optional state or province name as listed on the calendar',
+          description: 'Optional state or province name or US/Canadian abbreviation',
         },
       },
     },
   },
 };
+
+const labels = {
+  snowboarding: 'Snowboard',
+  skateboarding: 'Skateboard',
+  scooter: 'Scooter',
+  bmx: 'BMX',
+  surfing: 'Surf',
+  longboarding: 'Longboard',
+  'inline skating': 'Inline',
+};
+function guideNames(sport, name) {
+  const base =
+    /^(?:front board|frontboard|fs boardslide)$/i.test(name) &&
+    ['snowboarding', 'skateboarding'].includes(sport)
+      ? 'Frontside Boardslide'
+      : name;
+  return labels[sport] ? [base, `${base} (${labels[sport]})`] : [base];
+}
+function firstCue(steps) {
+  const first = Array.isArray(steps) && steps[0];
+  if (typeof first !== 'string' || /[<>]|https?:/i.test(first)) return;
+  const cue = first.split('|').at(-1).trim().replace(/\s+/g, ' ');
+  if (cue.length >= 15 && cue.length <= 230) return cue;
+  return cue.match(/^.{15,225}?[.!?](?:\s|$)/)?.[0].trim();
+}
 
 // Use only unique, sport-specific names and reviewed edges between logged skills.
 async function skillGuides(db, plan) {
@@ -61,20 +87,28 @@ async function skillGuides(db, plan) {
     .find(
       {
         category: new RegExp(`^${escapeRegex(plan.sport)}$`, 'i'),
-        name: { $in: skills.map((s) => new RegExp(`^${escapeRegex(s.name)}$`, 'i')) },
+        name: {
+          $in: skills
+            .flatMap((s) => guideNames(plan.sport, s.name))
+            .map((name) => new RegExp(`^${escapeRegex(name)}$`, 'i')),
+        },
       },
-      { projection: { name: 1, url: 1, 'progression.prerequisites': 1 }, maxTimeMS: 1500 },
+      {
+        projection: { name: 1, url: 1, steps: { $slice: 1 }, 'progression.prerequisites': 1 },
+        maxTimeMS: 1500,
+      },
     )
     .limit(41)
     .toArray();
   if (rows.length > 40) return [];
-  const unique = rows.filter(
-    (r) => rows.filter((x) => x.name.toLowerCase() === r.name.toLowerCase()).length === 1,
-  );
+  const unique = skills.flatMap((skill) => {
+    const names = guideNames(plan.sport, skill.name).map((n) => n.toLowerCase());
+    const matches = rows.filter((r) => names.includes(r.name.toLowerCase()));
+    return matches.length === 1 ? [{ ...matches[0], skill: skill.name }] : [];
+  });
   const guides = [];
-  for (const skill of skills) {
-    const row = unique.find((r) => r.name.toLowerCase() === skill.name.toLowerCase());
-    if (!row || !row.url || !/^[a-z0-9_-]+$/i.test(row.url)) continue;
+  for (const row of unique) {
+    if (!row.url || !/^[a-z0-9_-]+$/i.test(row.url)) continue;
     const target = unique.find(
       (t) =>
         t !== row &&
@@ -84,9 +118,10 @@ async function skillGuides(db, plan) {
         ),
     );
     guides.push({
-      name: row.name,
+      name: row.skill,
+      cue: firstCue(row.steps),
       webUrl: `https://thetrickbook.com/trickipedia/${plan.sport.replaceAll(' ', '-')}/${row.url}`,
-      ...(target ? { foundationFor: target.name } : {}),
+      ...(target ? { foundationFor: target.skill } : {}),
     });
   }
   return guides;
@@ -129,7 +164,7 @@ async function previewCoachPlan(input, db, now = new Date()) {
       $lt: new Date(Date.parse(plan.endDate) + 2 * 86400000),
     },
   };
-  if (region.trim()) filter['venue.region'] = new RegExp(`^${escapeRegex(region.trim())}$`, 'i');
+  Object.assign(filter, regionFilter(region));
   const guides = await skillGuides(db, plan).catch(() => []);
   const foundations = guides.filter((g) => g.foundationFor).map((g) => g.name.toLowerCase());
   let rows;
@@ -171,8 +206,8 @@ async function previewCoachPlan(input, db, now = new Date()) {
       webUrl: `https://thetrickbook.com/events/${e.slug}`,
     });
   }
-  if (events.length || foundations.length)
-    plan = buildCoachPlan({ ...params, events, foundations });
+  if (events.length || guides.length)
+    plan = buildCoachPlan({ ...params, events, foundations, guides });
   return { ...plan, events: plan.events.slice(0, 6), guides, calendarUnavailable };
 }
 module.exports = { previewCoachPlan, tool };
