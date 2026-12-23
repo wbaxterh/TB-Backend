@@ -224,6 +224,7 @@ module.exports = (db) => {
         return res.status(404).send({ error: 'User not found' });
       }
 
+      await db.collection('coach_baselines').deleteOne({ _id: new ObjectId(id) });
       const result = await usersCollection.deleteOne({ _id: new ObjectId(id) });
 
       if (result.deletedCount === 0) {
