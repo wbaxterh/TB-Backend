@@ -1,6 +1,33 @@
 // schemas/collections/social.js
 // Derived from the write sites listed under `writers`; see schemas/README.md.
 module.exports = {
+  coach_baselines: {
+    description: 'One opt-in practice baseline per rider, keyed by the account ObjectId.',
+    writers: ['routes/coach.js', 'routes/users.js'],
+    jsonSchema: {
+      bsonType: 'object',
+      required: ['sport', 'goal', 'availability', 'skills', 'savedAt'],
+      properties: {
+        _id: { bsonType: 'objectId' },
+        sport: { bsonType: 'string' },
+        goal: { bsonType: 'string' },
+        savedAt: { bsonType: 'date' },
+        availability: { bsonType: 'array', items: { bsonType: 'int' } },
+        skills: {
+          bsonType: 'array',
+          items: {
+            bsonType: 'object',
+            required: ['name', 'landed', 'attempts'],
+            properties: {
+              name: { bsonType: 'string' },
+              landed: { bsonType: ['int', 'long', 'double'] },
+              attempts: { bsonType: ['int', 'long', 'double'] },
+            },
+          },
+        },
+      },
+    },
+  },
   conversations: {
     description: 'One DM thread: a 1:1, a message request, a homies group, or a user-to-bot chat.',
     writers: ['routes/dm.js'],

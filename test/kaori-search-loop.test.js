@@ -190,6 +190,36 @@ test('a short coaching follow-up can plan a session without leaving chat', async
   assert.equal(result.sessions[0].focus, 'Ollie');
 });
 
+test('saved coaching inputs are scoped to coaching turns and kept out of system instructions', async (t) => {
+  const { callOpenRouter } = require('../kaori-ai-response');
+  const requests = mockModel(t, () => ({ role: 'assistant', content: 'OK' }));
+  const id = '1234567890abcdef12345678';
+  let reads = 0;
+  const db = {
+    collection: () => ({
+      findOne: async ({ _id }) => {
+        reads++;
+        assert.equal(_id.toString(), id);
+        return {
+          sport: 'skiing',
+          goal: 'private turns',
+          availability: [2],
+          skills: [{ name: 'Carve', landed: 2, attempts: 5 }],
+          note: 'excluded',
+        };
+      },
+    }),
+  };
+  for (const content of ['Coach me', 'Who won the contest?']) {
+    await callOpenRouter([{ role: 'user', content }], '', null, db, id);
+  }
+  assert.equal(reads, 1);
+  assert.match(requests[0].messages[1].content, /private turns/);
+  assert.doesNotMatch(requests[0].messages[0].content, /private turns/);
+  assert.doesNotMatch(JSON.stringify(requests), /excluded/);
+  assert.doesNotMatch(JSON.stringify(requests[1]), /private turns/);
+});
+
 function searchCall(round) {
   return {
     role: 'assistant',
