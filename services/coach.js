@@ -1,3 +1,5 @@
+const { sessionDetails } = require('./coachDrills');
+
 const DAY = 86400000;
 const PHASES = ['Baseline', 'Repeat', 'Vary', 'Recheck'];
 const DAYS = PHASES.length * 7;
@@ -44,7 +46,37 @@ function consistency(landed, attempts) {
   return 'developing';
 }
 
-function assess(skills, goal) {
+function words(value) {
+  return value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function prioritize(skill, target, guides, foundations) {
+  const key = skill.name.toLowerCase();
+  const name = words(skill.name);
+  const matches = target.includes(` ${name} `) || target.includes(` ${name}s `);
+  const foundationFor = guides.get(key)?.foundationFor;
+  const foundation = (foundationFor || foundations.has(key)) && skill.consistency !== 'consistent';
+  const reasons = [];
+  if (foundation)
+    reasons.push(`Practice this foundation${foundationFor ? ` for ${foundationFor}` : ''} first.`);
+  if (matches) reasons.push('You named this in your goal.');
+  const evidenceReason = {
+    'insufficient-data': skill.attempts
+      ? 'Too few attempts to judge consistency.'
+      : 'Start a baseline.',
+    developing: 'Below half landed. Isolate one movement.',
+    building: 'Repeat the same setup to build control.',
+    consistent: 'At least 80% landed. Test one small variation.',
+  };
+  reasons.push(`${skill.landed}/${skill.attempts} logged. ${evidenceReason[skill.consistency]}`);
+  skill.reason = reasons.join(' ');
+  return foundation ? 0 : matches ? 1 : 2;
+}
+
+function assess(skills, goal, guides, foundations) {
   const names = new Set();
   let landed = 0;
   let attempts = 0;
@@ -69,13 +101,9 @@ function assess(skills, goal) {
       consistency: consistency(hits, tries),
     });
   }
-  // Prefer a named goal, then rotate through lower rates and missing baselines.
-  const target = ` ${goal.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
-  const matches = ({ name }) =>
-    target.includes(` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `);
-  evidence.sort(
-    (a, b) => Number(matches(b)) - Number(matches(a)) || (a.rate ?? -1) - (b.rate ?? -1),
-  );
+  const target = ` ${words(goal)} `;
+  const priority = new Map(evidence.map((s) => [s, prioritize(s, target, guides, foundations)]));
+  evidence.sort((a, b) => priority.get(a) - priority.get(b) || (a.rate ?? -1) - (b.rate ?? -1));
   const summary = attempts
     ? `You landed ${landed} of ${attempts} logged attempts. ${attempts < 10 ? 'Log at least 10 attempts per skill before judging consistency.' : 'Compare each skill against its own baseline.'}`
     : 'No attempts logged yet. Start with a comfortable movement and record your first set.';
@@ -146,62 +174,70 @@ function calendar(events, startDate, endDate) {
   return result.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-function drill(level, week) {
-  if (week === 3) return 'Repeat the baseline setup and compare equal sets of attempts.';
-  if (level === 'insufficient-data')
-    return 'Use one comfortable setup. Build a log of 10 attempts across sessions.';
-  if (level === 'developing') return 'Simplify the movement and practice one component at a time.';
-  if (week === 0) return 'Record a baseline using the same approach and landing target.';
-  if (level === 'building')
-    return 'Keep the setup fixed and test one cue for a controlled landing.';
-  return week === 1
-    ? 'Repeat clean landings after a break without changing the setup.'
-    : 'Alternate the baseline with one small change to the approach. Log each setup separately.';
-}
-
-function sessionDetails(review, level, week) {
-  if (review) {
-    return {
-      type: 'review',
-      minutes: 10,
-      steps: ['Review the last session log or clip.', 'Pick one cue for next time. Rest today.'],
-    };
-  }
-  return {
-    type: 'practice',
-    minutes: 30,
-    steps: [
-      'Warm up with comfortable movements. Stop if tired or in pain.',
-      drill(level, week),
-      'Try up to two sets of five with a break. Log landed and attempted reps plus one cue.',
-    ],
-  };
-}
-
-function schedule(start, availability, skills, sport, goal) {
+function schedule(start, availability, skills, sport, goal, guides) {
   const sessions = [];
+  const visits = new Map();
+  const available = (offset) => availability.includes(new Date(start + offset * DAY).getUTCDay());
   let practice = 0;
   let lastPractice = -2;
   for (let offset = 0; offset < DAYS; offset++) {
-    if (!availability.includes(new Date(start + offset * DAY).getUTCDay())) continue;
+    if (!available(offset)) continue;
     const week = Math.floor(offset / 7);
     const date = dateAt(start, offset);
-    const review = offset === lastPractice + 1;
+    // Alternate which day leads an isolated pair, even across a plan-week boundary.
+    const defer =
+      week % 2 === 1 &&
+      offset + 1 < DAYS &&
+      !available(offset - 1) &&
+      available(offset + 1) &&
+      !available(offset + 2);
+    const review = offset === lastPractice + 1 || defer;
     const skill = skills.length ? skills[(review ? practice - 1 : practice) % skills.length] : null;
     const focus = skill?.name ?? `${sport} fundamentals for ${goal}`;
+    const guide = guides.get(skill?.name.toLowerCase());
+    const prerequisite = skills.find(
+      (s) =>
+        s.consistency !== 'consistent' &&
+        guides.get(s.name.toLowerCase())?.foundationFor?.toLowerCase() ===
+          skill?.name.toLowerCase(),
+    );
     sessions.push({
       date,
       week: week + 1,
       phase: PHASES[week],
       focus,
-      ...sessionDetails(review, skill?.consistency ?? 'insufficient-data', week),
+      ...sessionDetails({
+        sport,
+        goal,
+        skill,
+        guide,
+        prerequisite,
+        week,
+        visits: visits.get(focus) ?? 0,
+        review,
+      }),
     });
     if (!review) {
       lastPractice = offset;
+      visits.set(focus, (visits.get(focus) ?? 0) + 1);
       practice++;
     }
   }
-  return sessions;
+  const unscheduledSkills = skills.filter((s) => !visits.has(s.name)).map((s) => s.name);
+  return { sessions, unscheduledSkills };
+}
+
+function nextStep(availability, skills, unscheduledSkills) {
+  if (!availability.length) return 'Choose at least one available weekday to schedule practice.';
+  const short = skills.find((s) => s.attempts < 10 && !unscheduledSkills.includes(s.name));
+  const action = !skills.length
+    ? 'Pick one comfortable movement. Record makes and attempts for your first set and build toward 10 across sessions.'
+    : short
+      ? `${short.name}: log ${10 - short.attempts} more attempts across short sets to reach 10 before judging consistency.`
+      : 'Review the last 10 attempts per skill. Below 5 landings, simplify. At 5 to 7, repeat. At 8 or more, vary one cue. Rebuild with updated counts.';
+  return unscheduledSkills.length
+    ? `${action} Practice slots ran out. Start the next block with the unscheduled skills.`
+    : action;
 }
 
 // Calendar dates are inclusive. Rebuild with updated totals to adapt the next block.
@@ -216,12 +252,17 @@ function buildCoachPlan(input) {
   }
   const start = Date.parse(startDate);
   const endDate = dateAt(start, DAYS - 1);
-  const assessment = assess(input.skills, goal);
-  if (input.foundations?.length) {
-    const needsWork = (s) =>
-      input.foundations.includes(s.name.toLowerCase()) && s.consistency !== 'consistent';
-    assessment.skills.sort((a, b) => Number(needsWork(b)) - Number(needsWork(a)));
-  }
+  const guides = new Map((input.guides ?? []).map((g) => [g.name.toLowerCase(), g]));
+  const foundations = new Set((input.foundations ?? []).map((name) => name.toLowerCase()));
+  const assessment = assess(input.skills, goal, guides, foundations);
+  const { sessions, unscheduledSkills } = schedule(
+    start,
+    availability,
+    assessment.skills,
+    sport,
+    goal,
+    guides,
+  );
   return {
     sport,
     goal,
@@ -229,11 +270,10 @@ function buildCoachPlan(input) {
     endDate,
     availability,
     assessment,
-    sessions: schedule(start, availability, assessment.skills, sport, goal),
+    sessions,
+    unscheduledSkills,
     events: calendar(input.events, startDate, endDate),
-    nextStep: availability.length
-      ? 'Review the last 10 attempts per skill. Below 5 landings, simplify. At 5 to 7, repeat. At 8 or more, vary one cue. Rebuild with updated counts.'
-      : 'Choose at least one available weekday to schedule practice.',
+    nextStep: nextStep(availability, assessment.skills, unscheduledSkills),
   };
 }
 
