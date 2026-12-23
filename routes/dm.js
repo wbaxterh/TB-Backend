@@ -511,58 +511,60 @@ module.exports = (db) => {
               // 2. Generate response (with minimum delay for realism)
               const startTime = Date.now();
 
-              // Claude-powered Kaori AI response (with ElizaOS fallback)
-              try {
-                botResponseText = await new Promise((resolve, _reject) => {
-                  const payload = JSON.stringify({
-                    userId: senderId,
-                    message: content ? content.trim() : '',
-                    agentId: character,
-                  });
-                  const req = http.request(
-                    {
-                      hostname: 'localhost',
-                      port: 3001,
-                      path: '/api/chat',
-                      method: 'POST',
-                      headers: {
-                        'Content-Type': 'application/json',
-                        'Content-Length': Buffer.byteLength(payload),
+              // Kaori needs the native tool loop on every turn, including short replies
+              // to coaching questions. Other characters retain their sidecar.
+              if (character !== 'kaori')
+                try {
+                  botResponseText = await new Promise((resolve, _reject) => {
+                    const payload = JSON.stringify({
+                      userId: senderId,
+                      message: content ? content.trim() : '',
+                      agentId: character,
+                    });
+                    const req = http.request(
+                      {
+                        hostname: 'localhost',
+                        port: 3001,
+                        path: '/api/chat',
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          'Content-Length': Buffer.byteLength(payload),
+                        },
                       },
-                    },
-                    (res) => {
-                      let data = '';
-                      res.on('data', (chunk) => {
-                        data += chunk;
-                      });
-                      res.on('end', () => {
-                        try {
-                          const parsed = JSON.parse(data);
-                          resolve(parsed.response || parsed.text || null);
-                        } catch (_e) {
-                          resolve(null);
-                        }
-                      });
-                    },
-                  );
-                  req.on('error', (e) => {
-                    console.error('kaori-bot request error:', e.message);
-                    resolve(null);
+                      (res) => {
+                        let data = '';
+                        res.on('data', (chunk) => {
+                          data += chunk;
+                        });
+                        res.on('end', () => {
+                          try {
+                            const parsed = JSON.parse(data);
+                            resolve(parsed.response || parsed.text || null);
+                          } catch (_e) {
+                            resolve(null);
+                          }
+                        });
+                      },
+                    );
+                    req.on('error', (e) => {
+                      console.error('kaori-bot request error:', e.message);
+                      resolve(null);
+                    });
+                    req.setTimeout(2000, () => {
+                      req.destroy();
+                      resolve(null);
+                    });
+                    req.write(payload);
+                    req.end();
                   });
-                  req.setTimeout(2000, () => {
-                    req.destroy();
-                    resolve(null);
-                  });
-                  req.write(payload);
-                  req.end();
-                });
-              } catch (aiErr) {
-                console.error('Kaori AI response error:', aiErr.message);
-                botResponseText =
-                  'ahh my brain is glitching rn, try again in a sec - the AI tokens might be out';
-              }
+                } catch (aiErr) {
+                  console.error('Kaori AI response error:', aiErr.message);
+                  botResponseText =
+                    'ahh my brain is glitching rn, try again in a sec - the AI tokens might be out';
+                }
 
-              // Fallback: call OpenRouter directly via kaori-ai-response.js
+              // Shared text and Live responder. Audio is delivered once below.
               if (!botResponseText) {
                 try {
                   const { generateCompanionResponse } = require('../kaori-ai-response');
@@ -571,7 +573,11 @@ module.exports = (db) => {
                     db,
                     conversationId,
                     senderId,
-                    { botId: otherParticipantId, characterId: character },
+                    {
+                      botId: otherParticipantId,
+                      characterId: character,
+                      onStage: isKaori && Boolean(kithSessionId),
+                    },
                   );
                 } catch (fallbackErr) {
                   console.error('Kaori fallback error:', fallbackErr.message);
