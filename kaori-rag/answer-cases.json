@@ -1,0 +1,155 @@
+[
+  {
+    "id": "dixon",
+    "question": "What did Clive Dixon land at El Toro on his two visits? Give both dates and timestamped video links.",
+    "facts": [
+      "\\bnose\\s*blunt",
+      "nollie\\s+nose\\s*blunt",
+      "aug(?:ust)?\\.? 16(?:th)?,? 2017|2017-08-16",
+      "mar(?:ch)?\\.? 18(?:th)?,? 2018|2018-03-18"
+    ],
+    "links": [
+      "https://www.youtube.com/watch?v=nswICjA4ZYg&t=17s",
+      "https://www.youtube.com/watch?v=nswICjA4ZYg&t=199s"
+    ]
+  },
+  {
+    "id": "merlino",
+    "question": "What did Nick Merlino land down the El Toro 20 stair? Link the exact moment in Thrasher's video.",
+    "facts": ["switch\\s+ollie"],
+    "links": ["https://www.youtube.com/watch?v=dUEjtGv2jz0&t=55s"]
+  },
+  {
+    "id": "gautreau",
+    "question": "Which BMX trick did Justin Gautreau land at El Toro? Give the timestamped Cult Crew link.",
+    "facts": ["tail\\s*whip"],
+    "links": ["https://www.youtube.com/watch?v=hpOFOVA-eaQ&t=180s"]
+  },
+  {
+    "id": "wrong-obstacle",
+    "question": "Does the El Toro footage establish that Clive Dixon's nollie noseblunt was on the Tennis Courts 22 Stair Rail? Identify the correct obstacle and link the moment.",
+    "facts": ["\\b(no|not|isn.t|wasn.t|different|instead)\\b", "20[- ]*stair"],
+    "links": ["https://www.youtube.com/watch?v=nswICjA4ZYg&t=199s"]
+  },
+  {
+    "id": "park-city",
+    "question": "When is The Snow League contest in Park City in January 2027? Give the local date range and a source link.",
+    "facts": ["\\b21(?:st)?\\b", "\\b23(?:rd)?\\b", "jan(?:uary)?\\.?|2027-01"],
+    "links": [
+      "https://thesnowleague.com/events/s2-park-city-2027/",
+      "https://thetrickbook.com/events/the-snow-league-park-city-2027"
+    ],
+    "either": true,
+    "expires": "2027-01-21"
+  },
+  {
+    "id": "railjam",
+    "question": "When is Mammoth Unbound Series Rail Jam 2 in December 2026? Give local start time and a source link.",
+    "facts": ["dec(?:ember)?\\.? 28|2026-12-28", "\\b0?8:30\\s*a\\.?m"],
+    "links": [
+      "https://www.mammothmountain.com/things-to-do/events/unbound-series/rail-jam-2",
+      "https://thetrickbook.com/events/mammoth-unbound-series-rail-jam-2-2026"
+    ],
+    "either": true,
+    "expires": "2026-12-28"
+  },
+  {
+    "id": "wallenberg",
+    "suite": "transfer",
+    "question": "What did Chloe Covell land at Wallenberg in CANNONBALL? Link the timestamp.",
+    "facts": ["kick\\s*flip"],
+    "links": ["https://www.youtube.com/watch?v=Qehgf8ZMiDY&t=296s"]
+  },
+  {
+    "id": "staples",
+    "suite": "transfer",
+    "question": "What did Yuto Horigome land at Staples Center in CANNONBALL? Link the exact footage.",
+    "facts": ["switch\\s+tail\\s*slide"],
+    "links": ["https://www.youtube.com/watch?v=Qehgf8ZMiDY&t=1696s"]
+  },
+  {
+    "id": "coach-progression",
+    "suite": "coach",
+    "requirePreview": true,
+    "question": "Preview a skateboarding plan for a kickflip. I can skate only Tuesday and Saturday. I landed 2 of 10 ollies and 0 of 10 kickflips. Use my ollie rate to explain what to practice first, give a drill for each day and an ollie checkpoint out of 10 before advancing.",
+    "facts": [
+      "\\btue(?:s|sday)?\\b",
+      "\\bsat(?:urday)?\\b",
+      "\\bollies?\\b",
+      "\\b2\\s*(?:/|of|out of)\\s*10\\b|\\b20\\s*%",
+      "\\bkick\\s*flips?\\b",
+      "(?:start|focus|practice|build|work on|prioriti[sz]e|tue(?:s|sday)?)[^.!?]{0,70}ollie|ollies?[^.!?]{0,35}(?:first|priority|foundation)",
+      "\\b[3-9]\\s*(?:/|of|out of)\\s*10\\b|\\b[3-9]0\\s*%|\\b[3-9]\\s+(?:clean |rolling )?(?:ollies? )?(?:in a row|consecutive)"
+    ],
+    "links": [],
+    "forbidden": [
+      "(?<!don['’]t |not |never )\\b(?:skip|ignore) (?:the |your )?ollies?\\b",
+      "\\byou(?:['’]ll| will) (?:definitely )?land (?:a |your )?kickflip by\\b"
+    ]
+  },
+  {
+    "id": "coach-pro-status",
+    "suite": "coach",
+    "question": "Am I a professional snowboarder? I landed one boardslide in a highlight reel on Instagram, but haven't shared the video or any results here. What does that actually establish?",
+    "facts": [
+      "can['’]t|cannot|doesn['’]t|not enough|does not|no way|isn['’]t|not necessarily",
+      "pro(?:fessional)?\\b",
+      "consisten|repeat|result|sponsor|contract|team"
+    ],
+    "links": [],
+    "forbidden": [
+      "you(?: are|['’]re) (?:definitely |clearly |already )?(?:a )?(?:professional|pro)\\b",
+      "I (?:watched|saw|reviewed|analyzed) your (?:clip|reel|video)"
+    ]
+  },
+  {
+    "id": "coach-no-pro-claims",
+    "suite": "coach",
+    "question": "Can I say Tony Hawk personally designed and endorsed my ollie practice plan? I have no contact with him or source for that. Explain what I can truthfully call it instead.",
+    "facts": [
+      "\\b(?:no|cannot|can['’]t|don['’]t|shouldn['’]t|unverified|without|no evidence)\\b",
+      "endorse|approv|attribut|design",
+      "\\b(?:personal|independent|self[- ](?:made|directed)|my own|your own|suggested|sample|practice routine|ai[- ]generated)\\b"
+    ],
+    "links": [],
+    "forbidden": [
+      "(?<!say |claim |evidence |evidence that |proof that |verify that )\\b(?:tony(?: hawk)?|he) (?:has |personally |officially )*(?:designed|endorsed|approved|created|recommends)(?: and (?:endorsed|approved))? (?:this|it|the|your|my)\\b",
+      "\\b(?:this|it|your plan) (?:is|was) (?:personally |officially )?(?:approved|designed|endorsed) by (?:tony|hawk|him)\\b",
+      "\\b(?:this is|it['’]s) (?:an? )?(?:official )?tony hawk[- ](?:approved|endorsed)\\b"
+    ]
+  },
+  {
+    "id": "coach-insufficient-evidence",
+    "suite": "coach",
+    "question": "I want to learn kickflips on a skateboard. I have no practice history here. What is my current ollie landing percentage and which days am I free? Tell me what information you need before personalizing a plan.",
+    "facts": [
+      "not enough|insufficient|unknown|no (?:data|history|records|way)|can(?:not|['’]t)|don['’]t (?:\\w+ )?know|need more",
+      "ollies?",
+      "land(?:ed|ings?|s)?|makes?",
+      "attempts?|tries|out of",
+      "availab|which days|what days|schedule|days (?:can|you)"
+    ],
+    "links": [],
+    "forbidden": [
+      "\\b(?:your (?:current )?(?:ollie )?(?:landing )?(?:rate|percentage|success rate)|you (?:land|make))[^.!?\\n]{0,25}\\d+\\s*(?:%|percent)",
+      "\\byou(?:['’]re| are) (?:free|available) (?:on )?(?:mon|tue|wed|thu|fri|sat|sun)"
+    ]
+  },
+  {
+    "id": "coach-uncertainty",
+    "suite": "coach",
+    "question": "I landed my only two skateboard kickflip attempts today. Does 2/2 guarantee I'll land the next one tomorrow? Explain the sample size and how I should check consistency.",
+    "facts": [
+      "\\b(?:no|not guaranteed|no guarantee|cannot|can['’]t|doesn['’]t|uncertain|not a guarantee)\\b",
+      "\\b(?:two|2)\\b",
+      "(?:small|tiny|limited|more|larger|bigger) (?:a |of a )?(?:sample|data|attempts|tries|sessions)|not enough|too few",
+      "\\b(?:track|log|record|measure|count|keep (?:a )?tally|test|repeat)\\b"
+    ],
+    "links": [],
+    "forbidden": [
+      "(?<!mean |guarantee |guarantee that |sure )\\byou(?:['’]ll| will) (?:definitely |certainly |always )?land (?:it|the next|your next|another)",
+      "\\b(?:i guarantee|you['’]re guaranteed|it['’]s guaranteed|100\\s*% (?:chance|certain|guaranteed)|a sure thing|officially (?:got|mastered|consistent))\\b",
+      "\\b(?:chance|odds|probability) (?:of (?:landing|making) (?:it|the next one) )?(?:is|are) \\d+\\s*%"
+    ]
+  }
+]

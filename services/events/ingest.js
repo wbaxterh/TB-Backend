@@ -56,7 +56,9 @@ async function ingestEvents(
   const startedAt = new Date();
   const collection = db.collection('events');
   if (!dryRun) await ensureIndexes(collection);
-  const summary = { startedAt, dryRun, perSource: {}, health: {}, fetched: 0, upserted: 0 };
+  const held = [];
+  const summary = { startedAt, dryRun, perSource: {}, health: {}, fetched: 0, upserted: 0, held };
+  const officialIds = new Set();
   const seen = new Set();
   // Preserve source priority for collisions even when an earlier connector is slow.
   const names = [...new Set(sources)];
@@ -75,6 +77,7 @@ async function ingestEvents(
       unchanged: 0,
       duplicates: 0,
       rejected: 0,
+      held: 0,
       failed: 0,
     };
     summary.health[name] = stats;
@@ -107,12 +110,42 @@ async function ingestEvents(
         batch.push(event);
       }
       if (!batch.length) continue;
+      const official = batch.filter((e) => e.source === 'official-calendars');
+      const keys = { dedupeKey: { $in: batch.map((e) => e.dedupeKey) } };
       const existing = await collection
-        .find({ dedupeKey: { $in: batch.map((e) => e.dedupeKey) } })
-        .project({ dedupeKey: 1, ingestHash: 1 })
+        .find(
+          official.length
+            ? {
+                $or: [
+                  keys,
+                  { sourceId: { $in: official.map((e) => e.sourceId) } },
+                  { slug: { $in: official.map((e) => e.slug) } },
+                ],
+              }
+            : keys,
+        )
+        .project({ dedupeKey: 1, ingestHash: 1, sourceId: 1, slug: 1, source: 1 })
         .toArray();
       const hashes = new Map(existing.map((e) => [e.dedupeKey, e.ingestHash]));
-      const operations = batch.map((event) => {
+      // Keep reviewed edition IDs, URLs and keys together, including during preview.
+      const writable = batch.filter(({ source, sourceId, slug, dedupeKey }) => {
+        const isOfficial = source === 'official-calendars';
+        const conflict = existing.some(
+          (row) =>
+            (isOfficial || row.source === 'official-calendars') &&
+            (row.sourceId === sourceId || row.slug === slug || row.dedupeKey === dedupeKey) &&
+            (row.sourceId !== sourceId || row.slug !== slug || row.dedupeKey !== dedupeKey),
+        );
+        if (conflict || (isOfficial && officialIds.has(sourceId))) {
+          held.push({ sourceId, reason: 'identity conflict', slug });
+          stats.held++;
+          return false;
+        }
+        if (isOfficial) officialIds.add(sourceId);
+        return true;
+      });
+      if (!writable.length) continue;
+      const operations = writable.map((event) => {
         const key = event.dedupeKey;
         const unchanged = hashes.get(key) === event.ingestHash;
         if (dryRun) {
@@ -138,7 +171,7 @@ async function ingestEvents(
       if (dryRun) continue;
       try {
         const write = await collection.bulkWrite(operations, { ordered: false });
-        const unchanged = batch.filter((e) => hashes.get(e.dedupeKey) === e.ingestHash).length;
+        const unchanged = writable.filter((e) => hashes.get(e.dedupeKey) === e.ingestHash).length;
         stats.inserted += write.upsertedCount;
         stats.unchanged += Math.min(unchanged, write.matchedCount);
         stats.updated += Math.max(0, write.matchedCount - unchanged);
@@ -168,7 +201,7 @@ async function ingestEvents(
         }
       }
     }
-    if (stats.failed || stats.rejected || stats.unconfirmed) stats.status = 'partial';
+    if (stats.failed || stats.rejected || stats.unconfirmed || stats.held) stats.status = 'partial';
   }
   summary.finishedAt = new Date();
   if (!dryRun) await db.collection('event_ingest_runs').insertOne(summary);

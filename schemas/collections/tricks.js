@@ -26,6 +26,44 @@ const progressionEdge = {
 };
 
 module.exports = {
+  trick_performances: {
+    description:
+      'Editorial evidence for a filmed trick at a public spot. The timestamp is specific to one upload.',
+    writers: [],
+    notes: [
+      'Editorial imports only. The public performance route is read-only. Stance describes this attempt, not the rider’s usual stance.',
+    ],
+    jsonSchema: {
+      bsonType: 'object',
+      required: [
+        'trickId',
+        'riderId',
+        'filmId',
+        'spotId',
+        'videoId',
+        'startSeconds',
+        'sourceUrl',
+        'reviewStatus',
+      ],
+      properties: {
+        _id: id,
+        trickId: { bsonType: ['objectId', 'null'] },
+        discipline: { enum: ['stair-gap'] },
+        performedOn: str,
+        riderId: id,
+        filmId: id,
+        spotId: id,
+        videoId: str,
+        startSeconds: { bsonType: 'int' },
+        stance: { enum: ['switch'] },
+        entry: { enum: ['nollie'] },
+        sourceUrl: str,
+        reviewStatus: { enum: ['draft', 'verified', 'withdrawn'] },
+        verifiedAt: date,
+        reviewNotes: str,
+      },
+    },
+  },
   tricks: {
     description:
       'One rider-owned checklist row (a personal trick) that belongs to a tricklist via list_id.',
