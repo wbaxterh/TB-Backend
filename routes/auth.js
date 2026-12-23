@@ -49,6 +49,7 @@ async function resolveAppleUser(usersCollection, applePayload, fullName) {
     network: true,
     homies: [],
     homieRequests: { sent: [], received: [] },
+    onboarding: { status: 'pending' },
     createdAt: new Date(),
   };
   const result = await usersCollection.insertOne(newUser);
@@ -134,6 +135,7 @@ module.exports = (db) => {
           network: true,
           homies: [],
           homieRequests: { sent: [], received: [] },
+          onboarding: { status: 'pending' },
           createdAt: new Date(),
         };
         const result = await usersCollection.insertOne(newUser);
@@ -147,6 +149,7 @@ module.exports = (db) => {
           userId: result.insertedId,
           properties: { method: 'google' },
           req,
+          attribution: req.body.signupAttribution,
         });
       } else {
         // Account linking (SSO ↔ SSO only): if this email already has an
@@ -219,6 +222,7 @@ module.exports = (db) => {
           userId: user._id,
           properties: { method: 'apple' },
           req,
+          attribution: req.body.signupAttribution,
         });
       }
 

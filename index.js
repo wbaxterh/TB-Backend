@@ -131,6 +131,7 @@ async function startServer() {
   app.use('/api/user', require('./routes/user')(db));
   app.use('/api/users', require('./routes/users')(db));
   app.use('/api/riders', require('./routes/riders')(db));
+  app.use('/api/sitemap', require('./routes/sitemap')(db));
   app.use('/api/auth', require('./routes/auth')(db));
   app.use('/api/blog', require('./routes/blog')(db));
   app.use('/api/my', require('./routes/my'));
@@ -148,6 +149,17 @@ async function startServer() {
   app.use('/api/spots', require('./routes/spots')(db));
   app.use('/api/spotlists', require('./routes/spotlists')(db));
   app.use('/api/events', require('./routes/events')(db));
+  app.use(
+    '/api/coach',
+    rateLimit({
+      windowMs: 60000,
+      max: 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Please wait a minute before previewing another plan.' },
+    }),
+    require('./routes/coach')(db),
+  );
   app.use('/api/shops', require('./routes/shops')(db));
   app.use('/api/payments', require('./routes/payments')(db));
   app.use('/api/media', require('./routes/media')(db));
@@ -160,6 +172,7 @@ async function startServer() {
   app.use('/api/newsletter', require('./routes/newsletter')(db));
   app.use('/api/bot-chat', require('./routes/botChat')(db));
   app.use('/api/spot-tricks', require('./routes/spotTrickHistory')(db));
+  app.use('/api/performances', require('./routes/performances')(db));
   app.use('/api/stats', require('./routes/stats')(db));
   app.use('/api/analytics', require('./routes/analytics')(db));
   app.use('/api/client', require('./routes/clientSystem')(db));

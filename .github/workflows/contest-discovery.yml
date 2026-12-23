@@ -1,0 +1,30 @@
+name: Contest discovery
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 9 * * *'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node scripts/discover-contests.js > contests.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: contest-review
+          path: contests.json
+          retention-days: 14
+      - name: Report gaps and failed sources
+        run: |
+          jq -r '.health[] | select(.error or .truncated) | [.index, (.error // "truncated")] | @tsv' contests.json >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.rows | group_by(.status)[] | "\(.[0].status): \(length)"' contests.json >> "$GITHUB_STEP_SUMMARY"

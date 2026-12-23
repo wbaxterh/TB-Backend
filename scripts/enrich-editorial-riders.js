@@ -103,9 +103,12 @@ async function main() {
     production,
     canary,
     dryRunEvidence,
+    strictContestBatch: process.argv.includes('--strict-contest-batch'),
   });
 
-  console.log(JSON.stringify(result, null, 2));
+  const report = argumentValue('--report');
+  if (report) fs.writeFileSync(report, JSON.stringify(result), { flag: 'wx', mode: 0o600 });
+  else console.log(JSON.stringify(result, null, 2));
 }
 
 main()

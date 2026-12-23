@@ -50,12 +50,35 @@ async function ingestEvents(db, { sources = ['xgames', 'boardr', 'official', 'pr
 
   const now = new Date();
   let upserted = 0;
+  const held = [];
   for (const rawEvent of all) {
     const ev = applyResearchEnrichment(rawEvent);
     // Deterministic unique slug (base + hash of dedupeKey) → stable detail URLs.
     const slug = `${ev.slug}-${shortHash(ev.dedupeKey)}`;
     const { dedupeKey, ...rest } = ev;
     try {
+      // The curated feed has stable edition IDs. A reviewed venue/date correction
+      // can change its dedupeKey while keeping the original public URL.
+      if (rawEvent.source === 'official-calendars') {
+        const matches = await collection
+          .find(
+            { $or: [{ sourceId: rawEvent.sourceId }, { slug }, { dedupeKey }] },
+            { projection: { sourceId: 1, slug: 1, dedupeKey: 1 } },
+          )
+          .limit(2)
+          .toArray();
+        if (
+          matches.some(
+            (row) =>
+              row.sourceId !== rawEvent.sourceId ||
+              row.slug !== slug ||
+              row.dedupeKey !== dedupeKey,
+          )
+        ) {
+          held.push({ sourceId: rawEvent.sourceId, reason: 'identity conflict', slug });
+          continue;
+        }
+      }
       await collection.updateOne(
         { dedupeKey },
         {
@@ -70,7 +93,7 @@ async function ingestEvents(db, { sources = ['xgames', 'boardr', 'official', 'pr
     }
   }
 
-  const summary = { perSource, fetched: all.length, upserted };
+  const summary = { perSource, fetched: all.length, upserted, held };
   console.log('[events:ingest] done', JSON.stringify(summary));
   return summary;
 }
