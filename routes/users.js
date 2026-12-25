@@ -230,6 +230,7 @@ module.exports = (db) => {
         return res.status(500).send({ error: 'Failed to delete user' });
       }
 
+      await db.collection('kaori_threads').deleteMany({ userId: String(userToDelete._id) });
       res.send({ message: 'User deleted successfully' });
     } catch (error) {
       console.error(error);

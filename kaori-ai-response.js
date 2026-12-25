@@ -441,76 +441,78 @@ async function generateCompanionResponse(userMessage, db, conversationId, sender
   // Unified conversation memory: Kaori sees recent context from EVERY
   // surface — web Kaori Live / DMs (dm_messages) AND the mobile chat +
   // 3D-stage voice (bot_chats) — merged chronologically.
-  const history = [];
+  const history = options.threadHistory ? [...options.threadHistory] : [];
 
-  // Source 1: DM messages (web Kaori Live / DM surface)
-  try {
-    let convoId = conversationId;
-    if (!convoId && senderId) {
-      // Mobile callers don't have a DM conversation id — look up the
-      // user's conversation with Kaori (participants are string ids).
-      // Duplicates can exist (two creation endpoints, different dedupe
-      // rules) — take the most recently active one.
-      const convos = await db
-        .collection('conversations')
-        .find({ participants: { $all: [senderId, companionBotId] } })
-        .project({ _id: 1 })
-        .sort({ updatedAt: -1 })
-        .limit(1)
-        .toArray();
-      convoId = convos.length > 0 ? convos[0]._id.toString() : null;
-    }
-    if (convoId) {
-      const dmMessages = await db
-        .collection('dm_messages')
-        .find({ conversationId: convoId })
-        .project({ senderId: 1, content: 1, createdAt: 1 })
-        .sort({ createdAt: -1 })
-        .limit(8)
-        .toArray();
-      for (const msg of dmMessages) {
-        if (msg.content?.trim()) {
-          history.push({
-            role: msg.senderId === companionBotId ? 'assistant' : 'user',
-            content: msg.content.trim(),
-            createdAt: msg.createdAt || new Date(0),
-          });
+  // A saved text chat has its own transcript. Keep existing live/DM memory for older clients.
+  if (!options.threadHistory) {
+    // Source 1: DM messages (web Kaori Live / DM surface)
+    try {
+      let convoId = conversationId;
+      if (!convoId && senderId) {
+        // Mobile callers don't have a DM conversation id — look up the
+        // user's conversation with Kaori (participants are string ids).
+        // Duplicates can exist (two creation endpoints, different dedupe
+        // rules) — take the most recently active one.
+        const convos = await db
+          .collection('conversations')
+          .find({ participants: { $all: [senderId, companionBotId] } })
+          .project({ _id: 1 })
+          .sort({ updatedAt: -1 })
+          .limit(1)
+          .toArray();
+        convoId = convos.length > 0 ? convos[0]._id.toString() : null;
+      }
+      if (convoId) {
+        const dmMessages = await db
+          .collection('dm_messages')
+          .find({ conversationId: convoId })
+          .project({ senderId: 1, content: 1, createdAt: 1 })
+          .sort({ createdAt: -1 })
+          .limit(8)
+          .toArray();
+        for (const msg of dmMessages) {
+          if (msg.content?.trim()) {
+            history.push({
+              role: msg.senderId === companionBotId ? 'assistant' : 'user',
+              content: msg.content.trim(),
+              createdAt: msg.createdAt || new Date(0),
+            });
+          }
         }
       }
+    } catch (err) {
+      console.error('[Kaori] dm history fetch failed:', err.message);
     }
-  } catch (err) {
-    console.error('[Kaori] dm history fetch failed:', err.message);
-  }
 
-  // Source 2: bot_chats (mobile chat + 3D-stage voice surface)
-  try {
-    if (senderId) {
-      const botChats = await db
-        .collection('bot_chats')
-        .find({
-          $or: [
-            { fromUserId: senderId, toUserId: companionBotId },
-            { fromUserId: companionBotId, toUserId: senderId },
-          ],
-        })
-        .project({ message: 1, type: 1, createdAt: 1 })
-        .sort({ createdAt: -1 })
-        .limit(8)
-        .toArray();
-      for (const msg of botChats) {
-        if (msg.message?.trim()) {
-          history.push({
-            role: msg.type === 'bot' ? 'assistant' : 'user',
-            content: msg.message.trim(),
-            createdAt: msg.createdAt || new Date(0),
-          });
+    // Source 2: bot_chats (mobile chat + 3D-stage voice surface)
+    try {
+      if (senderId) {
+        const botChats = await db
+          .collection('bot_chats')
+          .find({
+            $or: [
+              { fromUserId: senderId, toUserId: companionBotId },
+              { fromUserId: companionBotId, toUserId: senderId },
+            ],
+          })
+          .project({ message: 1, type: 1, createdAt: 1 })
+          .sort({ createdAt: -1 })
+          .limit(8)
+          .toArray();
+        for (const msg of botChats) {
+          if (msg.message?.trim()) {
+            history.push({
+              role: msg.type === 'bot' ? 'assistant' : 'user',
+              content: msg.message.trim(),
+              createdAt: msg.createdAt || new Date(0),
+            });
+          }
         }
       }
+    } catch (err) {
+      console.error('[Kaori] bot_chats history fetch failed:', err.message);
     }
-  } catch (err) {
-    console.error('[Kaori] bot_chats history fetch failed:', err.message);
   }
-
   // Merge chronologically, keep the most recent 12
   history.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
   const openaiMessages = history.slice(-12).map(({ role, content }) => ({ role, content }));
