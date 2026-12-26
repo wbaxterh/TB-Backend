@@ -162,6 +162,7 @@ async function startServer() {
   );
   app.use('/api/shops', require('./routes/shops')(db));
   app.use('/api/payments', require('./routes/payments')(db));
+  app.use('/api/mobile-billing', require('./routes/mobileBilling')(db));
   app.use('/api/media', require('./routes/media')(db));
   app.use('/api/feed', require('./routes/feed')(db));
   app.use('/api/upload', require('./routes/upload'));

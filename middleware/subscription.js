@@ -6,6 +6,35 @@ const FREE_TIER_LIMITS = {
   maxTotalSpots: 15,
 };
 
+function activeStore(user) {
+  const mobile = user.subscription?.mobile;
+  if (
+    mobile?.sandbox &&
+    (process.env.NODE_ENV === 'production' || process.env.REVENUECAT_SANDBOX !== '1')
+  )
+    return null;
+  return mobile && new Date(mobile.expiresAt).getTime() > Date.now() ? mobile : null;
+}
+
+function effectiveSubscription(user) {
+  const mobile = activeStore(user);
+  if (
+    mobile &&
+    !(
+      user.subscription.plan === 'premium' &&
+      ['active', 'canceled'].includes(user.subscription.status)
+    )
+  )
+    return {
+      plan: 'premium',
+      status: mobile.willRenew ? 'active' : 'canceled',
+      provider: mobile.store,
+      currentPeriodEnd: mobile.expiresAt,
+    };
+  const { mobile: stored, ...subscription } = user.subscription || {};
+  return { plan: 'free', status: 'active', ...subscription };
+}
+
 // Helper to check if user has premium access (includes admin override)
 function hasPremiumAccess(user) {
   // Admins can override their subscription status for testing
@@ -13,6 +42,7 @@ function hasPremiumAccess(user) {
     return user.subscription.adminOverride === 'premium';
   }
   // Normal premium check
+  if (activeStore(user)) return true;
   return (
     user.subscription?.plan === 'premium' &&
     ['active', 'canceled'].includes(user.subscription?.status)
@@ -20,6 +50,8 @@ function hasPremiumAccess(user) {
 }
 
 module.exports = {
+  activeStore,
+  effectiveSubscription,
   hasPremiumAccess,
   // Check if user can create more spot lists
   async checkSpotListLimit(req, res, next) {
@@ -189,7 +221,7 @@ module.exports = {
       const usage = {
         spotListsCount: spotLists.length,
         totalSpotsCount: totalSpotsCount,
-        subscription: user.subscription || { plan: 'free', status: 'active' },
+        subscription: effectiveSubscription(user),
         isPremium: isPremium,
         isAdmin: user.role === 'admin',
         adminOverride: user.subscription?.adminOverride,
