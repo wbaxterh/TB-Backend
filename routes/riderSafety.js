@@ -5,8 +5,9 @@ const auth = require('../middleware/auth');
 const nodemailer = require('nodemailer');
 
 function notifyReviewers(queue, key) {
-  const { EMAIL_USER, EMAIL_PASSWORD, RIDER_REVIEW_EMAIL } = process.env;
-  if (!EMAIL_USER || !EMAIL_PASSWORD || !RIDER_REVIEW_EMAIL) {
+  const { EMAIL_USER, EMAIL_PASSWORD } = process.env;
+  const recipient = process.env.RIDER_REVIEW_EMAIL?.trim() || 'admin@thetrickbook.com';
+  if (!EMAIL_USER || !EMAIL_PASSWORD) {
     console.warn(`Review required in ${queue}; email notifications not configured`);
     return;
   }
@@ -17,7 +18,7 @@ function notifyReviewers(queue, key) {
   mail
     .sendMail({
       from: EMAIL_USER,
-      to: RIDER_REVIEW_EMAIL,
+      to: recipient,
       subject: `TrickBook: ${queue} review required`,
       text: `Review the pending record ${key} in ${queue}. Verify identity before fulfilling any privacy request.`,
     })

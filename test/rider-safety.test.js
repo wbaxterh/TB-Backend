@@ -6,7 +6,7 @@ const { ObjectId } = require('mongodb');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 process.env.JWT_SECRET = 'isolated-rider-test';
-delete process.env.RIDER_REVIEW_EMAIL;
+delete process.env.EMAIL_PASSWORD;
 const { routes, blockedPair, blockedPeers } = require('../routes/riderSafety');
 
 async function fixture(t) {
