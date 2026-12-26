@@ -173,7 +173,7 @@ module.exports = (db) => {
         // profile photo reverted to the Google avatar each time you signed in.
         const backfill = {};
         if (!user.name) backfill.name = name;
-        if (!user.imageUri) backfill.imageUri = picture;
+        if (!user.imageUri && !user.riderProfile?.avatarIcon) backfill.imageUri = picture;
         if (Object.keys(backfill).length > 0) {
           await usersCollection.updateOne({ _id: user._id }, { $set: backfill });
           // keep the in-memory user (used to sign the JWT below) in sync

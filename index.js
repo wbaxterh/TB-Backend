@@ -96,6 +96,7 @@ app.use((req, res, next) => {
 async function startServer() {
   // Connect to MongoDB FIRST — single shared connection
   const db = await connectToDatabase();
+  io.riderDatabase = db;
 
   // Liveness/readiness probe: no auth, no rate limit, nothing sensitive in the body.
   app.use(['/health', '/api/health'], require('./routes/health')(db));
@@ -118,6 +119,9 @@ async function startServer() {
 
   // Mount routes — pass db to factory functions
   app.use('/api/auth', authLimiter);
+  app.use('/api/safety/password', authLimiter);
+  app.use('/api/safety/report', authLimiter);
+  app.use('/api/safety', require('./routes/riderSafety').routes(db));
   // Only rate-limit account creation (POST /api/users), not every /api/users/* read
   app.use('/api/users', (req, res, next) => {
     if (req.method === 'POST' && (req.path === '/' || req.path === '')) {

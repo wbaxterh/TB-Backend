@@ -63,9 +63,16 @@ module.exports = (db) => {
         { _id: new ObjectId(id) },
         {
           projection: {
-            password: 0,
-            resetToken: 0,
-            resetTokenExpiry: 0,
+            name: 1,
+            imageUri: 1,
+            sports: 1,
+            riderProfile: 1,
+            bio: 1,
+            network: 1,
+            createdAt: 1,
+            isBot: 1,
+            location: 1,
+            ...(String(req.user.userId) === id ? { email: 1, onboarding: 1 } : {}),
           },
         },
       );
@@ -333,6 +340,11 @@ module.exports = (db) => {
     }
 
     try {
+      const owner = await usersCollection.findOne(
+        { _id: new ObjectId(id) },
+        { projection: { privacy: 1 } },
+      );
+      if (!owner || owner.privacy?.showActivity === false) return res.sendStatus(404);
       const activities = [];
 
       // Get user's posts

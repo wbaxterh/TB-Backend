@@ -126,7 +126,10 @@ function createUsersCollection(docs, hooks = {}) {
 async function withServer(usersCollection, callback) {
   const app = express();
   app.use(express.json());
-  const db = { collection: () => usersCollection };
+  const db = {
+    collection: (name) =>
+      name === 'rider_blocks' ? { findOne: async () => null } : usersCollection,
+  };
   app.use('/api/users', require('../routes/users')(db));
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));

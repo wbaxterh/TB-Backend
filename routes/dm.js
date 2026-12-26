@@ -52,6 +52,32 @@ module.exports = (db) => {
   const conversationsCollection = db.collection('conversations');
   const messagesCollection = db.collection('dm_messages');
   const usersCollection = db.collection('users');
+  const { blockedPeers, blockedPair } = require('./riderSafety');
+  router.use('/conversations/:conversationId', auth, async (req, res, next) => {
+    try {
+      const { conversationId } = req.params;
+      if (!ObjectId.isValid(conversationId)) return res.sendStatus(400);
+      const room = await conversationsCollection.findOne({
+        _id: new ObjectId(conversationId),
+        participants: req.user.userId,
+      });
+      if (!room) return res.sendStatus(404);
+      const additions =
+        req.path === '/members' && Array.isArray(req.body?.userIds)
+          ? req.body.userIds.map(String)
+          : [];
+      if (
+        await blockedPair(
+          db,
+          [...room.participants, ...additions].map((id) => String(id).toLowerCase()),
+        )
+      )
+        return res.sendStatus(403);
+      next();
+    } catch (_) {
+      res.sendStatus(503);
+    }
+  });
 
   // Get all conversations for the current user.
   // ?filter=active (default) | requests — a "request" is only pending for its
@@ -62,7 +88,7 @@ module.exports = (db) => {
       const filter = req.query.filter === 'requests' ? 'requests' : 'active';
 
       const conversations = await conversationsCollection
-        .find({ participants: userId })
+        .find({ participants: { $eq: userId, $nin: await blockedPeers(db, userId) } })
         .sort({ updatedAt: -1 })
         .toArray();
 
@@ -186,6 +212,13 @@ module.exports = (db) => {
     try {
       const userId = req.user.userId;
       const { targetUserId, participantIds, groupName } = req.body;
+      const requested = [
+        targetUserId,
+        ...(Array.isArray(participantIds) ? participantIds : []),
+      ].filter(Boolean);
+      if (requested.some((id) => typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)))
+        return res.sendStatus(400);
+      if (await blockedPair(db, [userId, ...requested])) return res.sendStatus(403);
 
       // Load current user once — homies list gates both group + DM branches.
       const user = await usersCollection.findOne({ _id: new ObjectId(userId) });
@@ -965,7 +998,9 @@ module.exports = (db) => {
     try {
       const userId = req.user.userId;
 
-      const conversations = await conversationsCollection.find({ participants: userId }).toArray();
+      const conversations = await conversationsCollection
+        .find({ participants: { $eq: userId, $nin: await blockedPeers(db, userId) } })
+        .toArray();
 
       const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadCount?.[userId] || 0), 0);
 
