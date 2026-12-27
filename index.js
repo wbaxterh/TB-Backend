@@ -50,6 +50,7 @@ app.set('io', io);
 const allowedOrigins = [
   'https://thetrickbook.com',
   'https://www.thetrickbook.com',
+  'https://api.thetrickbook.com',
   'http://localhost:3000',
   'http://localhost:3002',
   'http://localhost:8081',
@@ -88,7 +89,10 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const ms = Date.now() - start;
-    console.log(`[req] ${req.method} ${req.originalUrl} → ${res.statusCode} (${ms}ms)`);
+    const loggedUrl = req.path.startsWith('/api/newsletter/')
+      ? req.path.replace(/\/(unsubscribe|click|open)\/[^/]+$/, '/$1/[redacted]')
+      : req.originalUrl;
+    console.log(`[req] ${req.method} ${loggedUrl} → ${res.statusCode} (${ms}ms)`);
   });
   next();
 });

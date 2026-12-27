@@ -109,14 +109,12 @@ module.exports = function register(router, db, auth, usage, reply = generate) {
         surface: 'mobile_chat',
       });
       if (!quota.ok)
-        return res
-          .status(quota.status)
-          .json({
-            code: quota.code,
-            retryAfter: quota.retryAfter,
-            resetsAt: quota.resetsAt,
-            limit: quota.limit,
-          });
+        return res.status(quota.status).json({
+          code: quota.code,
+          retryAfter: quota.retryAfter,
+          resetsAt: quota.resetsAt,
+          limit: quota.limit,
+        });
       reservation = quota;
       const context = (chat?.turns || [])
         .flatMap((t) => [t.userMessage, t.botMessage])

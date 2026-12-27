@@ -197,17 +197,15 @@ function routes(db) {
         (excerpt !== undefined && (typeof excerpt !== 'string' || excerpt.length > 2000))
       )
         return res.sendStatus(400);
-      const result = await db
-        .collection('safety_reports')
-        .insertOne({
-          reporter: id,
-          kind,
-          reference,
-          reason,
-          excerpt,
-          createdAt: new Date(),
-          status: 'pending',
-        });
+      const result = await db.collection('safety_reports').insertOne({
+        reporter: id,
+        kind,
+        reference,
+        reason,
+        excerpt,
+        createdAt: new Date(),
+        status: 'pending',
+      });
       if (!result.acknowledged) return res.sendStatus(503);
       notifyReviewers('safety_reports', result.insertedId);
       res.status(201).json({ received: true });
