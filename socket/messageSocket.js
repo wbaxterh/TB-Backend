@@ -1,4 +1,6 @@
 const { verifyTokenWithGrace } = require('../middleware/auth');
+const { ObjectId } = require('mongodb');
+const { blockedPair } = require('../routes/riderSafety');
 
 /**
  * Setup the /messages namespace for real-time direct messaging
@@ -35,8 +37,20 @@ const setupMessageSocket = (io) => {
     console.log(`[Messages] ${socket.id} joined personal room: user:${userId}`);
 
     // Join a specific conversation room for typing indicators and real-time messages
-    socket.on('join:conversation', (conversationId) => {
-      if (conversationId) {
+    async function canJoin(id) {
+      if (typeof id !== 'string' || !ObjectId.isValid(id)) return false;
+      try {
+        const db = io.riderDatabase;
+        const room = await db
+          .collection('conversations')
+          .findOne({ _id: new ObjectId(id), participants: userId });
+        return !!room && !(await blockedPair(db, room.participants));
+      } catch (_) {
+        return false;
+      }
+    }
+    socket.on('join:conversation', async (conversationId) => {
+      if (await canJoin(conversationId)) {
         socket.join(`conversation:${conversationId}`);
         console.log(`[Messages] ${socket.id} joined conversation:${conversationId}`);
         // Log all rooms this socket is now in
@@ -53,8 +67,9 @@ const setupMessageSocket = (io) => {
     });
 
     // Typing indicator - start
-    socket.on('typing:start', ({ conversationId }) => {
-      if (conversationId) {
+    socket.on('typing:start', async (payload) => {
+      const conversationId = payload?.conversationId;
+      if (await canJoin(conversationId)) {
         socket.to(`conversation:${conversationId}`).emit('typing:start', {
           conversationId,
           userId,
@@ -63,8 +78,9 @@ const setupMessageSocket = (io) => {
     });
 
     // Typing indicator - stop
-    socket.on('typing:stop', ({ conversationId }) => {
-      if (conversationId) {
+    socket.on('typing:stop', async (payload) => {
+      const conversationId = payload?.conversationId;
+      if (await canJoin(conversationId)) {
         socket.to(`conversation:${conversationId}`).emit('typing:stop', {
           conversationId,
           userId,

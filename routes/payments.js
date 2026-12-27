@@ -2,6 +2,7 @@ const express = require('express');
 const { ObjectId } = require('mongodb');
 const defaultStripe = require('../config/stripe');
 const auth = require('../middleware/auth');
+const { activeStore, effectiveSubscription } = require('../middleware/subscription');
 
 const EVENTS_COLLECTION = 'stripe_events';
 const EVENT_RETENTION_SECONDS = 90 * 24 * 60 * 60;
@@ -84,6 +85,8 @@ module.exports = (db, options = {}) => {
         return res.status(404).json({ error: 'User not found' });
       }
 
+      if (activeStore(user))
+        return res.status(409).json({ error: 'Plus is already billed through your mobile store.' });
       // Create or get Stripe customer
       let customerId = user.subscription?.stripeCustomerId;
 
@@ -154,10 +157,7 @@ module.exports = (db, options = {}) => {
         return res.status(404).json({ error: 'User not found' });
       }
 
-      const subscription = user.subscription || {
-        plan: 'free',
-        status: 'active',
-      };
+      const subscription = effectiveSubscription(user);
 
       res.json({ subscription, isAdmin: user.role === 'admin' });
     } catch (error) {
@@ -190,7 +190,7 @@ module.exports = (db, options = {}) => {
       res.json({
         verified: activated,
         paymentStatus: session.payment_status,
-        subscription: user?.subscription || { plan: 'free', status: 'active' },
+        subscription: effectiveSubscription(user || {}),
       });
     } catch (error) {
       console.error('Error verifying checkout session:', error.message);
@@ -219,7 +219,7 @@ module.exports = (db, options = {}) => {
       const fresh = reconciled ? await findUser(req.user.userId) : user;
       res.json({
         reconciled,
-        subscription: fresh.subscription || { plan: 'free', status: 'active' },
+        subscription: effectiveSubscription(fresh),
       });
     } catch (error) {
       console.error('Error reconciling subscription:', error.message);
