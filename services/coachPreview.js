@@ -210,4 +210,4 @@ async function previewCoachPlan(input, db, now = new Date()) {
     plan = buildCoachPlan({ ...params, events, foundations, guides });
   return { ...plan, events: plan.events.slice(0, 6), guides, calendarUnavailable };
 }
-module.exports = { previewCoachPlan, tool };
+module.exports = { previewCoachPlan, tool, sports };
