@@ -9,6 +9,7 @@ const validateWith = require('../middleware/validation');
 const authAccountOrAdmin = require('../middleware/authAccountOrAdmin');
 const authAdmin = require('../middleware/authAdmin');
 const auth = require('../middleware/auth');
+const { blockedPeers, blockedPair } = require('./riderSafety');
 const escapeRegex = require('../utils/escapeRegex');
 const notificationSender = require('../services/notificationSender');
 const ObjectId = require('mongodb').ObjectId;
@@ -153,7 +154,7 @@ module.exports = (db) => {
     }
     try {
       const user = await usersCollection.findOne(
-        { email: req.query.email },
+        { email: req.query.email, 'privacy.discoverable': { $ne: false } },
         { projection: PUBLIC_USER_PROJECTION },
       );
       res.status(200).send(user);
@@ -231,6 +232,7 @@ module.exports = (db) => {
         return res.status(500).send({ error: 'Failed to delete user' });
       }
 
+      await db.collection('kaori_threads').deleteMany({ userId: String(userToDelete._id) });
       res.send({ message: 'User deleted successfully' });
     } catch (error) {
       console.error(error);
@@ -422,7 +424,8 @@ module.exports = (db) => {
         { projection: { homies: 1, homieRequests: 1 } },
       );
 
-      const excludeIds = [currentUserId];
+      const peers = await blockedPeers(db, String(currentUserId));
+      const excludeIds = [currentUserId, ...peers.map((id) => new ObjectId(id))];
 
       // Exclude existing homies
       if (currentUser?.homies) {
@@ -441,6 +444,7 @@ module.exports = (db) => {
       // Build query filter
       const filter = {
         _id: { $nin: excludeIds },
+        'privacy.discoverable': { $ne: false },
         isBot: { $ne: true },
       };
 
@@ -499,6 +503,7 @@ module.exports = (db) => {
     }
 
     try {
+      if (await blockedPair(db, [senderId, targetId.toLowerCase()])) return res.sendStatus(403);
       const targetUser = await usersCollection.findOne({ _id: new ObjectId(targetId) });
 
       if (!targetUser) {
@@ -611,6 +616,8 @@ module.exports = (db) => {
     }
 
     try {
+      if (await blockedPair(db, [currentUserId, requesterId.toLowerCase()]))
+        return res.sendStatus(403);
       // Verify the request exists
       const currentUser = await usersCollection.findOne({
         _id: new ObjectId(currentUserId),

@@ -8,6 +8,7 @@ require('dotenv').config();
 module.exports = (db) => {
   const router = express.Router();
   const kaoriUsage = createKaoriUsageService(db);
+  require('./kaoriThreads')(router, db, auth, kaoriUsage);
 
   // History reads run on every message send — keep them indexed
   // (fire-and-forget, mirrors routes/companionProfile.js)

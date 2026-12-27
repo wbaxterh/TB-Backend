@@ -1,6 +1,7 @@
 const express = require('express');
 const { ObjectId } = require('mongodb');
 const auth = require('../middleware/auth');
+const { effectiveSubscription, hasPremiumAccess } = require('../middleware/subscription');
 
 module.exports = (db) => {
   const router = express.Router();
@@ -25,6 +26,10 @@ module.exports = (db) => {
         imageUri: user.imageUri,
         sports: user.sports,
         onboarding: user.onboarding || null,
+        subscription: {
+          plan: hasPremiumAccess(user) ? 'premium' : 'free',
+          status: effectiveSubscription(user).status,
+        },
         riderProfile: user.riderProfile,
         network: user.network,
       });
@@ -58,9 +63,16 @@ module.exports = (db) => {
         { _id: new ObjectId(id) },
         {
           projection: {
-            password: 0,
-            resetToken: 0,
-            resetTokenExpiry: 0,
+            name: 1,
+            imageUri: 1,
+            sports: 1,
+            riderProfile: 1,
+            bio: 1,
+            network: 1,
+            createdAt: 1,
+            isBot: 1,
+            location: 1,
+            ...(String(req.user.userId) === id ? { email: 1, onboarding: 1 } : {}),
           },
         },
       );
@@ -100,6 +112,7 @@ module.exports = (db) => {
             network: 1,
             'subscription.plan': 1,
             'subscription.status': 1,
+            'subscription.mobile': 1,
           },
         },
       );
@@ -108,7 +121,8 @@ module.exports = (db) => {
         return res.status(404).send({ error: 'User not found' });
       }
 
-      res.send(user);
+      const plan = effectiveSubscription(user);
+      res.send({ ...user, subscription: { plan: plan.plan, status: plan.status } });
     } catch (error) {
       console.error('Error getting public profile:', error);
       res.status(500).send({ error: 'Internal Server Error' });
@@ -326,6 +340,11 @@ module.exports = (db) => {
     }
 
     try {
+      const owner = await usersCollection.findOne(
+        { _id: new ObjectId(id) },
+        { projection: { privacy: 1 } },
+      );
+      if (!owner || owner.privacy?.showActivity === false) return res.sendStatus(404);
       const activities = [];
 
       // Get user's posts
