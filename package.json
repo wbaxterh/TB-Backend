@@ -10,6 +10,7 @@
     "rag:index": "node scripts/index-kaori-rag.js",
     "rag:query": "node scripts/query-kaori-rag.js",
     "kaori:compare": "node scripts/compare-kaori.js",
+    "kaori:footage": "node scripts/score-coach-footage.js",
     "events:discover": "node scripts/discover-contests.js",
     "rag:evaluate": "node scripts/evaluate-companion-rag.js",
     "knowledge:video-review": "node scripts/review-video-sources.js",
