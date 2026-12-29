@@ -102,6 +102,7 @@ async function review(sources = registry, request = get) {
         title: video.title,
         publishedOn: video.publishedOn,
         chapterSource: chapter.chapterSource ?? video.chapterSource,
+        ...(video.referenceUrl ? { referenceUrl: video.referenceUrl } : {}),
         label: chapter.label,
         chapterSeconds: chapter.seconds,
         sourceUrl: `${url}&t=${chapter.seconds}s`,
