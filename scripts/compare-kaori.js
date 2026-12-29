@@ -16,9 +16,64 @@ function selectCases(args, date) {
   );
 }
 
-function score(item, answer, { error, agent, calls = [] } = {}) {
+function controlRequest(model, messages, web) {
+  return {
+    model,
+    messages,
+    max_tokens: 1000,
+    temperature: 0.7,
+    reasoning: { effort: 'minimal' },
+    ...(web ? { plugins: [{ id: 'web', engine: 'exa', max_results: 5 }] } : {}),
+  };
+}
+
+function citationKey(value) {
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(url.hostname)) {
+      const video =
+        url.hostname === 'youtu.be'
+          ? url.pathname.slice(1)
+          : url.pathname === '/watch'
+            ? url.searchParams.get('v')
+            : null;
+      const stamp =
+        url.searchParams.get('t') ??
+        url.searchParams.get('start') ??
+        url.hash.match(/^#t=(.+)$/)?.[1];
+      const match = stamp?.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+      if (video && match)
+        return `youtube:${video}:${Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0)}`;
+    }
+    for (const name of [...url.searchParams.keys()])
+      if (/^utm_/i.test(name)) url.searchParams.delete(name);
+    return url.href.replace(/\/$/, '');
+  } catch {
+    return null;
+  }
+}
+
+function searchEvidence(data) {
+  const message = data.choices?.[0]?.message;
+  const citations = (message?.annotations || [])
+    .filter((a) => a.type === 'url_citation' && citationKey(a.url_citation?.url))
+    .map(({ url_citation: c }) => ({
+      url: c.url,
+      title: c.title,
+      start: c.start_index,
+      end: c.end_index,
+    }));
+  const searches = data.usage?.server_tool_use?.web_search_requests;
+  return { citations, searches, observed: searches > 0 || citations.length > 0 };
+}
+
+function score(item, answer, { error, agent, calls = [], citations = [] } = {}) {
   const text = !error && typeof answer === 'string' ? answer.trim() : '';
-  const facts = item.facts.map((p) => new RegExp(p, 'i').test(text));
+  const prose = text.replace(/https?:\/\/[^\s<>)\]]+/g, '').replace(/\*{1,2}/g, '');
+  const facts = item.facts.map((p) =>
+    new RegExp(p, 'i').test(item.suite === 'coach' ? text : prose),
+  );
   if (item.suite === 'coach') {
     // Exclude explicit denials from assertion checks, not from the facts being measured.
     const assertions = text
@@ -45,7 +100,18 @@ function score(item, answer, { error, agent, calls = [] } = {}) {
   const urls = (text.match(/https?:\/\/[^\s<>)\]]+/g) || []).map((u) =>
     u.replace(/[.,;!]+$/, '').replace(/\/$/, ''),
   );
-  const hits = item.links.map((u) => urls.includes(u.replace(/\/$/, '')));
+  const anchored = citations.filter(
+    (c) =>
+      Number.isInteger(c.start) &&
+      Number.isInteger(c.end) &&
+      c.start >= 0 &&
+      c.end > c.start &&
+      c.end <= text.length,
+  );
+  const sources = new Set(
+    [...urls, ...anchored.map((c) => c.url)].map(citationKey).filter(Boolean),
+  );
+  const hits = item.links.map((u) => sources.has(citationKey(u)));
   const links = item.either ? [hits.some(Boolean)] : hits;
   return { facts, links, complete: !!text && [...facts, ...links].every(Boolean) };
 }
@@ -53,7 +119,7 @@ function score(item, answer, { error, agent, calls = [] } = {}) {
 function summarize(results) {
   const groups = new Map();
   for (const row of results) {
-    const key = `${row.agent ? 'kaori' : 'raw'}:${row.model}`;
+    const key = `${row.agent ? 'kaori' : row.web ? 'web' : 'raw'}:${row.model}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }
@@ -61,6 +127,7 @@ function summarize(results) {
     arm,
     questions: rows.length,
     errors: rows.filter((x) => x.error).length,
+    ...(rows[0].web ? { searchEvidence: rows.filter((x) => x.web?.observed).length } : {}),
     allFacts: rows.filter((x) => !x.error && x.facts.every(Boolean)).length,
     ...(rows[0].forbidden
       ? {
@@ -84,8 +151,13 @@ async function main() {
   ];
   const date = new Date().toISOString().slice(0, 10);
   const active = selectCases(process.argv, date);
+  const web =
+    !process.argv.includes('--raw') &&
+    !process.argv.includes('--coach') &&
+    !process.argv.includes('--agent-only');
+  const search = web ? controlRequest(base, [], true).plugins[0] : null;
   if (!live) {
-    console.log({ base, models, questions: active.map((x) => x.id), live: false });
+    console.log({ base, models, search, questions: active.map((x) => x.id), live: false });
     return;
   }
   if (!process.env.OPENROUTER_API_KEY || !process.env.ATLAS_URI)
@@ -108,6 +180,7 @@ async function main() {
             tools: data.choices?.[0]?.message?.tool_calls?.map((t) => t.function.name),
           });
         let answer, error;
+        let evidence = web && !agent ? { observed: false, citations: [] } : null;
         try {
           if (agent) {
             const context = await queryRAGContext(item.question, db);
@@ -136,19 +209,14 @@ async function main() {
           } else {
             const { data } = await axios.post(
               'https://openrouter.ai/api/v1/chat/completions',
-              {
-                model,
-                messages,
-                max_tokens: 1000,
-                temperature: 0.7,
-                reasoning: { effort: 'minimal' },
-              },
+              controlRequest(model, messages, web),
               {
                 headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` },
                 timeout: 45000,
               },
             );
             record(data);
+            if (web) evidence = searchEvidence(data);
             answer = data.choices?.[0]?.message?.content;
           }
           if (typeof answer !== 'string' || !answer.trim()) error = 'Empty answer';
@@ -161,9 +229,10 @@ async function main() {
           agent,
           ms: Date.now() - started,
           calls,
+          web: evidence,
           answer,
           error,
-          ...score(item, answer, { error, agent, calls }),
+          ...score(item, answer, { error, agent, calls, citations: evidence?.citations }),
         };
       };
       results.push(
@@ -178,6 +247,7 @@ async function main() {
         JSON.stringify({
           date,
           base,
+          search,
           summary: summarize(results),
           questions: active.map(({ id, question }) => ({ id, question })),
           results,
@@ -192,4 +262,4 @@ if (require.main === module)
     console.error(e.message);
     process.exitCode = 1;
   });
-module.exports = { score, summarize, selectCases };
+module.exports = { score, summarize, selectCases, controlRequest, searchEvidence };
