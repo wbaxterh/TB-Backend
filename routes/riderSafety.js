@@ -137,7 +137,7 @@ function routes(db) {
         return res.sendStatus(400);
       const result = await users.updateOne(
         { _id: user._id },
-        { $set: { [`privacy.${key}`]: value } },
+        { $set: { [`privacy.${key}`]: value }, ...(!value ? { $unset: { portfolio: '' } } : {}) },
       );
       if (result.matchedCount !== 1) return res.sendStatus(409);
       res.json({ key, value });

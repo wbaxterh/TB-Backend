@@ -398,7 +398,7 @@ module.exports = (db) => {
     try {
       const result = await usersCollection.updateOne(
         { _id: new ObjectId(id) },
-        { $set: { network: Boolean(network) } },
+        { $set: { network: Boolean(network) }, ...(!network ? { $unset: { portfolio: '' } } : {}) },
       );
 
       if (result.matchedCount === 0) {
