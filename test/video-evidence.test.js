@@ -66,6 +66,46 @@ test('even a fully matched clip stays in review and never inherits the interview
   assert.match(row.clipUrl, /dUEjtGv2jz0&t=55s$/);
   assert.deepEqual(report, await evidence({ leads: [lead], held: [] }, [note], request));
 });
+test('archive links resolve the upload but cannot certify a landing or supply a second source', async () => {
+  const source = {
+    ...lead,
+    videoId: note.clip.videoId,
+    chapterSource: 'archive-link',
+    chapterSeconds: 55,
+    sourceUrl: option.url + '&t=55s',
+    referenceUrl: 'https://example.org/history',
+  };
+  const cue = { ...note, kind: 'archive-link', seconds: 55, clip: undefined };
+  const {
+    rows: [row],
+  } = await evidence({ leads: [source], held: [] }, [cue], request);
+  assert.equal(row.filmId, film._id);
+  assert.equal(row.clipUrl, null);
+  assert.equal(row.archiveUrl, source.referenceUrl);
+  assert.equal(row.reviewCue, source.sourceUrl);
+  assert.deepEqual(row.holds, ['continuous_playback_required']);
+  assert.equal(row.decision, 'hold');
+  assert.equal(row.reportedPerformedOn, undefined);
+});
+
+test('alternate chapters stay attached to one claim and fail closed on an obstacle change', async () => {
+  const alternate = {
+    ...lead,
+    id: 'other',
+    videoId: 'tVOsnyo5ZUM',
+    sourceUrl: 'https://www.youtube.com/watch?v=tVOsnyo5ZUM&t=513s',
+  };
+  const input = { leads: [lead, alternate], held: [] };
+  const notes = [{ ...note, alternate: { lead: alternate.id, revision: alternate.contentHash } }];
+  const report = await evidence(input, notes, request);
+  assert.equal(report.rows.length, 1);
+  assert.equal(report.rows[0].decision, 'hold');
+  assert.equal(report.rows[0].alternateCue, alternate.sourceUrl);
+  assert.deepEqual(report.remaining, []);
+  alternate.candidateSpot = { id: 'other-obstacle' };
+  assert.equal((await evidence(input, notes, request)).rows.length, 0);
+});
+
 test('two sessions on one upload keep independent date citations and entries', async () => {
   const run = (date, seconds, entry) => ({
     ...note,
