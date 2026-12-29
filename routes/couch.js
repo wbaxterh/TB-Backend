@@ -1,4 +1,5 @@
 const express = require('express');
+const { publicCredits, creatorWorks } = require('../services/productionCredits');
 const auth = require('../middleware/auth');
 const { normalizeIdentityPart } = require('../services/riders/editorialRider');
 const { google } = require('googleapis');
@@ -214,6 +215,16 @@ module.exports = (db) => {
   });
 
   // Get single video details
+  router.get('/creators/:slug', async (req, res) => {
+    try {
+      const works = await creatorWorks(db, req.params.slug);
+      if (!works.length) return res.sendStatus(404);
+      res.json({ name: works[0].name, works });
+    } catch {
+      res.sendStatus(503);
+    }
+  });
+
   router.get('/videos/:id', async (req, res) => {
     try {
       const { id } = req.params;
@@ -248,6 +259,7 @@ module.exports = (db) => {
 
       res.send({
         ...video,
+        productionCredits: publicCredits(video),
         riderProfiles,
         stats: {
           loveCount,
