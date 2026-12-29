@@ -33,15 +33,23 @@ module.exports = (db) => {
       .map((id) => new ObjectId(id));
     if (!filmIds.length) return rider;
     const films = await couchVideos
-      .find({ _id: { $in: filmIds } })
-      .project({ slug: 1, title: 1 })
+      .find({ _id: { $in: filmIds }, isPublished: true, type: { $in: ['film', 'edit'] } })
+      .project({ slug: 1, title: 1, releaseYear: 1, type: 1 })
       .toArray();
     const filmsById = new Map(films.map((film) => [film._id.toString(), film]));
     return {
       ...rider,
       couchCredits: credits.map((credit) => {
         const film = filmsById.get(String(credit.filmId));
-        return film ? { ...credit, filmSlug: film.slug, filmTitle: film.title } : credit;
+        return film
+          ? {
+              ...credit,
+              filmSlug: film.slug,
+              filmTitle: film.title,
+              releaseYear: film.releaseYear,
+              releaseType: film.type,
+            }
+          : credit;
       }),
     };
   }
