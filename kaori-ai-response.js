@@ -66,6 +66,13 @@ const KAORI_SYSTEM_PROMPT = buildSystemPrompt(kaoriCharacter);
 async function queryRAGContext(userMessage, db) {
   if (shouldForceEventSearch([{ role: 'user', content: userMessage }])) return '';
   try {
+    const credits = await require('./services/productionCredits').creditContext(db, userMessage);
+    if (credits) return credits;
+  } catch (err) {
+    console.error('[Kaori] Credit lookup unavailable:', err.message);
+    return 'Production credits could not be checked. Do not guess.';
+  }
+  try {
     const context = await require('./services/performanceContext').performanceContext(
       db,
       userMessage,
