@@ -11,6 +11,23 @@ const strArray = { bsonType: 'array', items: str };
 const PLATFORMS = ['ios', 'android', 'web'];
 
 module.exports = {
+  auth_mail: {
+    description: 'Short-lived email verification challenges, cooldowns and send counters.',
+    writers: ['services/authMail.js'],
+    jsonSchema: {
+      bsonType: 'object',
+      required: ['expiresAt'],
+      properties: {
+        _id: str,
+        expiresAt: date,
+        count: { bsonType: 'number' },
+        attempts: { bsonType: 'number' },
+        challengeId: str,
+        hash: str,
+      },
+    },
+    notes: ['TTL on expiresAt is for cleanup; challenge expiry is also checked on consumption.'],
+  },
   users: {
     description:
       'One account: password, Google or Apple sign-in, plus profile, homies, subscription and notification preferences.',
@@ -32,6 +49,7 @@ module.exports = {
         _id: id,
         name: str,
         email: str,
+        emailVerifiedAt: date,
         password: str,
         isGoogleSSO: bool,
         appleUserId: str,
@@ -111,7 +129,7 @@ module.exports = {
       'homies, homieRequests are absent on password accounts until the first homie action; routes/users.js POST / adds homies via $addToSet right after insert in a non-fatal try block, so a failed Kaori auto-add leaves the field missing.',
       'homies[], homieRequests.sent[] and homieRequests.received[].from are 24-hex strings (req.user.userId or req.params.id), never ObjectId; routes/users.js and routes/user.js convert with new ObjectId() at read time. Target: objectId.',
       'homieRequests.received items are { from: string, sentAt: date }, pushed by routes/users.js POST /:id/homie-request; the shape is not enforced below two levels.',
-      'password: absent on SSO accounts. routes/users.js POST / stores the raw body password when isGoogleSSO is true instead of hashing it; hashpasswords.js is the one-off script that bcrypt-hashed legacy plaintext rows.',
+      'password: absent on SSO accounts. POST /users requires a verified signup code and stores a bcrypt hash and emailVerifiedAt. Legacy accounts may lack the timestamp.',
       'name: routes/auth.js /apple-auth writes req.body.fullName unvalidated (falls back to "Apple User"); the Apple SDK can send a structured object, which would land as an object here. routes/user.js PUT /:id has no Joi schema, so name, sports, riderProfile and imageUri are whatever the client sent.',
       'imageUri: null is written when Google omits picture (mongodb ^4 serializes undefined as null; db.js does not set ignoreUndefined) or when PUT /:id sends null. routes/image.js POST / sets it for the authenticated user (auth required since 2026-09-24).',
       'resetToken and resetTokenExpiry are $set by POST /forgot-password and $unset by POST /reset-password, so neither can be required. resetTokenExpiry is Date.now() + 3600000, a JS number, not a Date.',

@@ -126,6 +126,16 @@ async function startServer() {
   app.use('/api/safety/password', authLimiter);
   app.use('/api/safety/report', authLimiter);
   app.use('/api/safety', require('./routes/riderSafety').routes(db));
+  app.use(
+    ['/api/users/request-verification', '/api/users/forgot-password', '/api/users/reset-password'],
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 12,
+      message: { error: 'Too many requests. Try again in 15 minutes.' },
+      standardHeaders: true,
+      legacyHeaders: false,
+    }),
+  );
   // Only rate-limit account creation (POST /api/users), not every /api/users/* read
   app.use('/api/users', (req, res, next) => {
     if (req.method === 'POST' && (req.path === '/' || req.path === '')) {

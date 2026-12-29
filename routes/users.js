@@ -4,6 +4,8 @@ const Joi = require('joi');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
+const { authMail, requireChallenge, digest } = require('../services/authMail');
+const { getAuthProvider, PROVIDERS } = require('../services/authProvider');
 const _usersStore = require('../store/users');
 const validateWith = require('../middleware/validation');
 const authAccountOrAdmin = require('../middleware/authAccountOrAdmin');
@@ -28,7 +30,14 @@ const schema = {
   name: Joi.string().required().min(2),
   email: Joi.string().email().required(),
   password: Joi.string().required().min(5),
-  isGoogleSSO: Joi.boolean().optional(),
+  challengeId: Joi.string()
+    .strict()
+    .regex(/^[a-f0-9]{32}$/)
+    .required(),
+  verificationCode: Joi.string()
+    .strict()
+    .regex(/^\d{8}$/)
+    .required(),
   // New rider profile fields
   sports: Joi.array().items(Joi.string()).optional(),
   riderProfile: Joi.object({
@@ -66,31 +75,67 @@ const schema = {
 module.exports = (db) => {
   const router = express.Router();
   const usersCollection = db.collection('users');
+  const mail = authMail(db);
 
-  router.post('/', validateWith(schema), async (req, res) => {
-    const { name, email, password, isGoogleSSO, sports, riderProfile } = req.body;
-    let userBool = false;
-
+  router.post('/request-verification', requireChallenge('signup'), async (req, res) => {
+    const { email } = req.body;
     try {
-      const userExists = await usersCollection.findOne({ email: email });
-      if (userExists) {
-        userBool = true;
-        return res.status(400).send({ error: 'A user with the given email already exists.' });
+      if (await usersCollection.findOne({ email }, { projection: { _id: 1 } })) {
+        return res
+          .status(400)
+          .json({ error: 'That address is already registered. Try logging in.' });
       }
-    } catch (error) {
-      console.log(error);
-      return res.status(500).send({ error: 'Internal Server Error' });
+      if (!(await mail.allowSend(email, 'signup'))) {
+        return res.status(429).json({
+          error:
+            'Please wait at least a minute before requesting another code. If this continues, try later.',
+        });
+      }
+      const { challengeId, code } = await mail.issueCode(email);
+      await transporter.sendMail({
+        from: process.env.EMAIL_USER,
+        to: email,
+        subject: 'Verify your TrickBook email',
+        text: `Your TrickBook signup code is ${code}. It expires in 10 minutes. Never share this code. If you didn't request it, ignore this email.`,
+      });
+      console.info('auth_mail sent signup');
+      return res.json({ challengeId });
+    } catch {
+      console.error('auth_mail failed signup');
+      return res.status(503).json({ error: 'Could not send a code. Please try again later.' });
     }
+  });
 
-    if (userBool === false) {
+  router.post(
+    '/',
+    (req, res, next) => {
+      if (!req.body?.challengeId) {
+        return res.status(400).json({
+          error: 'Email verification is required. Update TrickBook or sign up at thetrickbook.com.',
+        });
+      }
+      next();
+    },
+    validateWith(schema),
+    async (req, res) => {
+      const { name, password, sports, riderProfile, challengeId, verificationCode } = req.body;
+      const email = req.body.email.toLowerCase();
       try {
-        // If it's not a Google SSO user, hash the password
-        const hashedPassword = isGoogleSSO ? password : await bcrypt.hash(password, 10);
+        if (!(await mail.consumeCode(email, challengeId, verificationCode))) {
+          return res
+            .status(400)
+            .json({ error: 'Invalid or expired code. Check your email or request a new code.' });
+        }
+        if (await usersCollection.findOne({ email })) {
+          return res.status(400).send({ error: 'A user with the given email already exists.' });
+        }
+        const hashedPassword = await bcrypt.hash(password, 10);
         const user = {
           name,
           email,
           password: hashedPassword,
-          isGoogleSSO: isGoogleSSO || false,
+          isGoogleSSO: false,
+          emailVerifiedAt: new Date(),
           // New rider profile fields
           sports: sports || [],
           onboarding: sports?.length ? null : { status: 'pending' },
@@ -130,12 +175,12 @@ module.exports = (db) => {
         }
 
         res.status(201).send(userResponse);
-      } catch (error) {
-        console.log(error);
+      } catch {
+        console.error('Email registration failed');
         res.status(500).send({ error: 'Internal Server Error' });
       }
-    }
-  });
+    },
+  );
 
   // Public lookup by email. Returns ONLY safe, non-sensitive fields — never the
   // password hash or password-reset tokens (this endpoint has no auth, so it
@@ -241,46 +286,38 @@ module.exports = (db) => {
   });
 
   // Forgot Password - sends reset email
-  router.post('/forgot-password', async (req, res) => {
+  router.post('/forgot-password', requireChallenge('password_reset'), async (req, res) => {
     const { email } = req.body;
-
-    if (!email) {
-      return res.status(400).send({ error: 'Email is required' });
-    }
+    const accepted = () =>
+      res.json({
+        message:
+          'If this address has a password account, check your inbox for a reset link. Allow a few minutes between requests.',
+      });
 
     try {
-      const user = await usersCollection.findOne({ email: email.toLowerCase() });
-
-      if (!user) {
-        // Don't reveal if user exists or not for security
-        return res
-          .status(200)
-          .send({ message: 'If an account with that email exists, a reset link has been sent.' });
-      }
-
-      // Check if user signed up with Google SSO
-      if (user.isGoogleSSO) {
-        return res
-          .status(400)
-          .send({ error: 'This account uses Google Sign-In. Please log in with Google.' });
-      }
+      const user = await usersCollection.findOne({ email });
+      // Existing password accounts predate verification. New accounts can only
+      // be created after verification; explicitly unverified records stay blocked.
+      if (getAuthProvider(user) !== PROVIDERS.PASSWORD || user.emailVerified === false)
+        return accepted();
+      if (!(await mail.allowSend(email, 'password_reset'))) return accepted();
 
       // Generate reset token
       const resetToken = crypto.randomBytes(32).toString('hex');
       const resetTokenExpiry = Date.now() + 3600000; // 1 hour from now
 
       // Save token to user document
-      await usersCollection.updateOne(
-        { _id: user._id },
+      const saved = await usersCollection.updateOne(
+        { _id: user._id, email },
         {
           $set: {
-            resetToken: resetToken,
+            resetToken: `sha256:${digest(resetToken)}`,
             resetTokenExpiry: resetTokenExpiry,
           },
         },
       );
 
-      // Send reset email
+      if (!saved.matchedCount) return accepted();
       const resetUrl = `${process.env.FRONTEND_URL || 'https://thetrickbook.com'}/reset-password?token=${resetToken}`;
 
       const mailOptions = {
@@ -290,7 +327,6 @@ module.exports = (db) => {
         html: `
 						<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
 							<h2 style="color: #333;">Reset Your Password</h2>
-							<p>Hi ${user.name || 'there'},</p>
 							<p>You requested to reset your password for your TrickBook account.</p>
 							<p>Click the button below to reset your password. This link will expire in 1 hour.</p>
 							<a href="${resetUrl}" style="display: inline-block; background-color: #4A90D9; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 16px 0;">Reset Password</a>
@@ -302,20 +338,22 @@ module.exports = (db) => {
 
       await transporter.sendMail(mailOptions);
 
-      res
-        .status(200)
-        .send({ message: 'If an account with that email exists, a reset link has been sent.' });
-    } catch (error) {
-      console.error('Forgot password error:', error);
-      res.status(500).send({ error: 'Failed to process request' });
+      console.info('auth_mail sent password_reset');
+    } catch {
+      console.error('auth_mail failed password_reset');
     }
+    return accepted();
   });
 
   // Reset Password - validates token and updates password
   router.post('/reset-password', async (req, res) => {
     const { token, newPassword } = req.body;
 
-    if (!token || !newPassword) {
+    if (
+      typeof token !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(token) ||
+      typeof newPassword !== 'string'
+    ) {
       return res.status(400).send({ error: 'Token and new password are required' });
     }
 
@@ -324,10 +362,12 @@ module.exports = (db) => {
     }
 
     try {
-      const user = await usersCollection.findOne({
-        resetToken: token,
+      const filter = {
+        // Accept pre-deployment tokens for their remaining lifetime only.
+        resetToken: { $in: [`sha256:${digest(token)}`, token] },
         resetTokenExpiry: { $gt: Date.now() },
-      });
+      };
+      const user = await usersCollection.findOne(filter);
 
       if (!user) {
         return res.status(400).send({ error: 'Invalid or expired reset token' });
@@ -337,14 +377,17 @@ module.exports = (db) => {
       const hashedPassword = await bcrypt.hash(newPassword, 10);
 
       // Update password and clear reset token
-      await usersCollection.updateOne(
-        { _id: user._id },
+      const updated = await usersCollection.updateOne(
+        { _id: user._id, resetToken: user.resetToken, resetTokenExpiry: { $gt: Date.now() } },
         {
           $set: { password: hashedPassword },
           $unset: { resetToken: '', resetTokenExpiry: '' },
         },
       );
 
+      if (!updated.matchedCount)
+        return res.status(400).send({ error: 'Invalid or expired reset token' });
+      console.info('auth_mail completed password_reset');
       res.status(200).send({
         message: 'Password reset successful. You can now log in with your new password.',
       });
