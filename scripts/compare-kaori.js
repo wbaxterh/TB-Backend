@@ -7,13 +7,24 @@ const { getCompanion } = require('../companion-registry');
 function selectCases(args, date) {
   const coach = args.includes('--coach');
   const transfer = args.includes('--transfer');
-  if (coach && transfer) throw Error('Choose either --coach or --transfer');
+  const crew = args.includes('--crew');
+  if ([coach, transfer, crew].filter(Boolean).length > 1)
+    throw Error('Choose either --coach, --transfer or --crew');
+  if (crew) return require('../kaori-rag/crew-cases.json');
   return cases.filter(
     (c) =>
       (!c.expires || date < c.expires) &&
       (c.suite === 'coach') === coach &&
       (!transfer || c.suite === 'transfer'),
   );
+}
+
+function sampleCount(args) {
+  const flags = args.filter((arg) => arg.startsWith('--samples'));
+  if (!flags.length) return 1;
+  if (flags.length !== 1 || !/^--samples=[1-5]$/.test(flags[0]))
+    throw Error('Use --samples=1 through --samples=5');
+  return Number(flags[0].split('=')[1]);
 }
 
 function controlRequest(model, messages, web) {
@@ -43,6 +54,7 @@ function citationKey(value) {
         url.searchParams.get('start') ??
         url.hash.match(/^#t=(.+)$/)?.[1];
       const match = stamp?.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+      if (video && stamp == null) return `youtube:${video}:upload`;
       if (video && match)
         return `youtube:${video}:${Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0)}`;
     }
@@ -125,7 +137,8 @@ function summarize(results) {
   }
   return [...groups].map(([arm, rows]) => ({
     arm,
-    questions: rows.length,
+    questions: new Set(rows.map((row, index) => row.id ?? index)).size,
+    answers: rows.length,
     errors: rows.filter((x) => x.error).length,
     ...(rows[0].web ? { searchEvidence: rows.filter((x) => x.web?.observed).length } : {}),
     allFacts: rows.filter((x) => !x.error && x.facts.every(Boolean)).length,
@@ -151,13 +164,14 @@ async function main() {
   ];
   const date = new Date().toISOString().slice(0, 10);
   const active = selectCases(process.argv, date);
+  const samples = sampleCount(process.argv);
   const web =
     !process.argv.includes('--raw') &&
     !process.argv.includes('--coach') &&
     !process.argv.includes('--agent-only');
   const search = web ? controlRequest(base, [], true).plugins[0] : null;
   if (!live) {
-    console.log({ base, models, search, questions: active.map((x) => x.id), live: false });
+    console.log({ base, models, search, samples, questions: active.map((x) => x.id), live: false });
     return;
   }
   if (!process.env.OPENROUTER_API_KEY || !process.env.ATLAS_URI)
@@ -235,12 +249,13 @@ async function main() {
           ...score(item, answer, { error, agent, calls, citations: evidence?.citations }),
         };
       };
-      results.push(
-        ...(await Promise.all([
+      for (let sample = 1; sample <= samples; sample++) {
+        const batch = await Promise.all([
           run(base, true),
           ...(process.argv.includes('--agent-only') ? [] : models.map((m) => run(m, false))),
-        ])),
-      );
+        ]);
+        results.push(...batch.map((row) => ({ ...row, sample })));
+      }
     }
     console.log(
       'RESULT:' +
@@ -248,6 +263,7 @@ async function main() {
           date,
           base,
           search,
+          samples,
           summary: summarize(results),
           questions: active.map(({ id, question }) => ({ id, question })),
           results,
@@ -262,4 +278,4 @@ if (require.main === module)
     console.error(e.message);
     process.exitCode = 1;
   });
-module.exports = { score, summarize, selectCases, controlRequest, searchEvidence };
+module.exports = { score, summarize, selectCases, controlRequest, searchEvidence, sampleCount };

@@ -229,11 +229,15 @@ async function callOpenRouter(
     /\b(coach(?:ing)?|practice|training|plan|attempts?|consistency|am i (?:a )?pro(?:fessional)?|my (?:level|skill)|landing (?:rate|percentage))\b/i.test(
       latestUserMessage?.content,
     );
-  const factual =
-    character.id === 'kaori' &&
-    (coaching ||
-      ragContext?.startsWith('Verified performances.') ||
-      shouldForceEventSearch(messages));
+  const creditLookup =
+    /^(Publisher credits for|No current production credits|Production credits could not)/.test(
+      ragContext || '',
+    );
+  const referenceLookup =
+    creditLookup ||
+    ragContext?.startsWith('Verified performances.') ||
+    shouldForceEventSearch(messages);
+  const factual = character.id === 'kaori' && (coaching || referenceLookup);
   let systemPrompt = factual
     ? [
         'You are Kaori, TrickBook’s action sports guide. Answer in a friendly, direct voice. Start with the answer. Use one or two sentences or one bullet per performance. No hype, emoji, stage directions, filler or follow-up questions unless a detail is needed.',
@@ -279,7 +283,11 @@ Adapt your energy to match the relationship stage:
 Use this retrieved first-party TrickBook context when it answers the user's request. Prefer it over general model knowledge, accurately represent what it says, and include its TrickBook URLs. Do not invent missing relationships or claim an item is on TrickBook unless it appears here or in tool results.
 ${ragContext}`;
   }
-  if (ragContext?.startsWith('Verified performances.') || shouldForceEventSearch(messages)) {
+  if (creditLookup) {
+    systemPrompt +=
+      '\nGive only the requested production role, credited names and original upload link. A shared credit is not evidence for a particular shot. Do not add biographical claims.';
+  }
+  if (referenceLookup) {
     systemPrompt +=
       '\nLead with the factual answer. Skip catchphrases, filler, stage directions, exaggerated praise and unsolicited registration advice. Cite only supplied links. Never invent a URL.';
   }
