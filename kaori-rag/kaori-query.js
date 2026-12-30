@@ -1,4 +1,3 @@
-const { embed } = require('./embedding');
 const { visibleResults } = require('../services/publicKnowledge');
 
 const COLLECTION = process.env.KAORI_RAG_COLLECTION || 'kaori_knowledge_chunks';
@@ -90,7 +89,7 @@ async function keywordSearch(collection, query, limit, sourceTypes = []) {
     .slice(0, limit);
 }
 
-async function search(db, query, limit = 5) {
+async function search(db, query, limit = 5, embed = require('./embedding').embed) {
   if (!db || !query || process.env.KAORI_RAG_ENABLED === 'false') return [];
   const collection = db.collection(COLLECTION);
   const sourceTypes = querySourceTypes(query);

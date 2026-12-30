@@ -257,6 +257,18 @@ async function main() {
         results.push(...batch.map((row) => ({ ...row, sample })));
       }
     }
+    if (process.env.SQUID_BENCHMARK_FILE && !process.argv.includes('--coach')) {
+      const fs = require('node:fs');
+      const file = process.env.SQUID_BENCHMARK_FILE;
+      const summary = results
+        .filter((row) => row.agent === true)
+        .map(({ id, agent, error, complete }) => ({ id, agent, error: Boolean(error), complete }));
+      if (summary.some((row) => !row.error)) {
+        const tmp = `${file}.${process.pid}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify({ date, results: summary }), { flag: 'wx' });
+        fs.renameSync(tmp, file);
+      }
+    }
     console.log(
       'RESULT:' +
         JSON.stringify({
