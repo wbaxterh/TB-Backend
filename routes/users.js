@@ -67,7 +67,8 @@ module.exports = (db) => {
   const router = express.Router();
   const usersCollection = db.collection('users');
 
-  router.post('/', validateWith(schema), async (req, res) => {
+  const { registration, recovery } = require('../middleware/signupLimits')();
+  router.post('/', registration, validateWith(schema), async (req, res) => {
     const { name, email, password, isGoogleSSO, sports, riderProfile } = req.body;
     let userBool = false;
 
@@ -241,56 +242,55 @@ module.exports = (db) => {
   });
 
   // Forgot Password - sends reset email
-  router.post('/forgot-password', async (req, res) => {
-    const { email } = req.body;
-
-    if (!email) {
-      return res.status(400).send({ error: 'Email is required' });
+  router.post('/forgot-password', recovery, async (req, res) => {
+    const email = req.body?.email;
+    if (typeof email !== 'string' || email.length > 254 || !email.trim()) {
+      return res.status(400).send({ error: 'A valid email is required' });
     }
+    const acknowledge = () =>
+      res.status(200).send({
+        message: 'If an account with that email exists, a reset link has been sent.',
+      });
 
     try {
-      const user = await usersCollection.findOne({ email: email.toLowerCase() });
+      const user = await usersCollection.findOne({ email: email.trim().toLowerCase() });
+      if (!user || user.isGoogleSSO || !user.password) return acknowledge();
 
-      if (!user) {
-        // Don't reveal if user exists or not for security
-        return res
-          .status(200)
-          .send({ message: 'If an account with that email exists, a reset link has been sent.' });
-      }
+      // Do not allow immediate signup-to-reset email bursts across rotating IPs.
+      const created = new Date(user.createdAt).getTime();
+      if (Number.isFinite(created) && Date.now() - created < 120000) return acknowledge();
 
-      // Check if user signed up with Google SSO
-      if (user.isGoogleSSO) {
-        return res
-          .status(400)
-          .send({ error: 'This account uses Google Sign-In. Please log in with Google.' });
-      }
-
-      // Generate reset token
       const resetToken = crypto.randomBytes(32).toString('hex');
-      const resetTokenExpiry = Date.now() + 3600000; // 1 hour from now
-
-      // Save token to user document
-      await usersCollection.updateOne(
-        { _id: user._id },
+      const now = Date.now();
+      // Reserve a send and replace the token in one atomic operation across replicas.
+      // The newest three timestamps are kept in ascending order, even after reset.
+      const result = await usersCollection.updateOne(
         {
-          $set: {
-            resetToken: resetToken,
-            resetTokenExpiry: resetTokenExpiry,
-          },
+          _id: user._id,
+          resetSendTimes: { $not: { $gt: now - 60000 } },
+          $or: [
+            { 'resetSendTimes.2': { $exists: false } },
+            { 'resetSendTimes.0': { $lte: now - 3600000 } },
+          ],
+        },
+        {
+          $set: { resetToken, resetTokenExpiry: now + 3600000 },
+          $push: { resetSendTimes: { $each: [now], $slice: -3 } },
         },
       );
+      if (!result.matchedCount) return acknowledge();
 
       // Send reset email
       const resetUrl = `${process.env.FRONTEND_URL || 'https://thetrickbook.com'}/reset-password?token=${resetToken}`;
 
       const mailOptions = {
         from: process.env.EMAIL_USER,
-        to: email,
+        to: user.email,
         subject: 'TrickBook Password Reset',
         html: `
 						<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
 							<h2 style="color: #333;">Reset Your Password</h2>
-							<p>Hi ${user.name || 'there'},</p>
+							<p>Hello,</p>
 							<p>You requested to reset your password for your TrickBook account.</p>
 							<p>Click the button below to reset your password. This link will expire in 1 hour.</p>
 							<a href="${resetUrl}" style="display: inline-block; background-color: #4A90D9; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 16px 0;">Reset Password</a>
@@ -300,15 +300,13 @@ module.exports = (db) => {
 					`,
       };
 
-      await transporter.sendMail(mailOptions);
-
-      res
-        .status(200)
-        .send({ message: 'If an account with that email exists, a reset link has been sent.' });
-    } catch (error) {
-      console.error('Forgot password error:', error);
-      res.status(500).send({ error: 'Failed to process request' });
+      void transporter
+        .sendMail(mailOptions)
+        .catch(() => console.error('Reset email delivery failed'));
+    } catch {
+      console.error('Password reset request failed');
     }
+    return acknowledge();
   });
 
   // Reset Password - validates token and updates password

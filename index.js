@@ -113,26 +113,11 @@ async function startServer() {
     standardHeaders: true,
     legacyHeaders: false,
   });
-  const registrationLimiter = rateLimit({
-    windowMs: 60 * 60 * 1000, // 1 hour
-    max: 10, // 10 registrations per hour per IP
-    message: { error: 'Too many accounts created, please try again later.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-  });
-
   // Mount routes — pass db to factory functions
   app.use('/api/auth', authLimiter);
   app.use('/api/safety/password', authLimiter);
   app.use('/api/safety/report', authLimiter);
   app.use('/api/safety', require('./routes/riderSafety').routes(db));
-  // Only rate-limit account creation (POST /api/users), not every /api/users/* read
-  app.use('/api/users', (req, res, next) => {
-    if (req.method === 'POST' && (req.path === '/' || req.path === '')) {
-      return registrationLimiter(req, res, next);
-    }
-    next();
-  });
   app.use('/api/categories', require('./routes/categories')(db));
   app.use('/api/listing', require('./routes/listing')(db));
   app.use('/api/listings', require('./routes/listings')(db));
