@@ -62,7 +62,11 @@
     "seconds": 2302,
     "rider": "Stevie Churchill",
     "trick": "360",
-    "question": "Find the original Demolition promo or verify permission for the repost before considering a playback link.",
+    "question": "Review DIG from 08:33 through 10:45 for continuous credited footage. Distinguish the reported 360 from the truckdriver attempt. Check the Demolition promo or repost permission separately.",
+    "alternate": {
+      "lead": "youtube:tVOsnyo5ZUM:513",
+      "revision": "ac7436247414ff579b709dee9707fc98760d51d640d277131538535de586d188"
+    },
     "clip": {
       "videoId": "0BvbedBPxo4",
       "seconds": 46,
@@ -87,5 +91,25 @@
       "channelUrl": "https://www.youtube.com/@CultCrew",
       "title": "CULTCREW/ 16 YEAR OLD LIL JUICE BATTLES EL TORO"
     }
+  },
+  {
+    "id": "tracy-el-toro-early-grab",
+    "lead": "youtube:7V21_DGAjQg:1816",
+    "revision": "d09a39b1fa98e17e3f32384e9e27c2456a8f8c748dbf083c51b6c344514aefc4",
+    "kind": "archive-link",
+    "seconds": 1816,
+    "rider": "Derek Tracy",
+    "trick": "Early Grab",
+    "question": "Check the TransWorld cue against the credited part, exact obstacle and continuous approach through rollaway. The upload date is not a landing date."
+  },
+  {
+    "id": "homoki-el-toro-tuck-knee",
+    "lead": "youtube:7V21_DGAjQg:2656",
+    "revision": "f2ad61baaa7b726134d3ca737726c1e889663ebacc205f61e91b8366ebbb72f2",
+    "kind": "archive-link",
+    "seconds": 2656,
+    "rider": "Aaron Homoki",
+    "trick": "Tuck Knee",
+    "question": "Resolve Jaws to the credited rider and review the full sequence at the TransWorld cue. Do not combine this claim with the kickflip melon grab."
   }
 ]

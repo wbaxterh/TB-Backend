@@ -135,7 +135,19 @@ function validate(note, lead) {
       note.seconds < (lead.nextMarker ?? Infinity),
     'Invalid citation',
   );
-  assert(['interview', 'retrospective'].includes(note.kind));
+  if (note.kind === 'archive-link') {
+    assert(
+      lead.chapterSource === 'archive-link' &&
+        lead.referenceUrl &&
+        !note.clip &&
+        note.seconds === lead.chapterSeconds,
+      'Expected a pinned archive cue, not independent footage',
+    );
+  } else {
+    assert(
+      ['interview', 'retrospective'].includes(note.kind) && lead.chapterSource !== 'archive-link',
+    );
+  }
   if (note.entry !== undefined) {
     assert(
       note.entry === 'nollie' && lead.sport === 'skateboarding' && note.stance === undefined,
@@ -179,6 +191,17 @@ async function evidence(report, notes, request = get) {
     const lead = sources.get(note.lead);
     try {
       validate(note, lead);
+      const alternate = note.alternate && sources.get(note.alternate.lead);
+      if (note.alternate) {
+        assert(
+          alternate &&
+            alternate.contentHash === note.alternate.revision &&
+            alternate.videoId !== lead.videoId &&
+            alternate.sport === lead.sport &&
+            alternate.candidateSpot.id === lead.candidateSpot.id,
+          'Missing, mismatched or changed alternate',
+        );
+      }
       let clipUrl = null;
       if (note.clip) {
         const url = `https://www.youtube.com/watch?v=${note.clip.videoId}`;
@@ -187,8 +210,21 @@ async function evidence(report, notes, request = get) {
       }
       if (!cache.has(lead.sport)) cache.set(lead.sport, await loadSport(lead.sport, request));
       const spot = await request(`${api}/spots/${lead.candidateSpot.id}`);
-      const matches = resolve(note, lead, cache.get(lead.sport), spot);
+      const archive = note.kind === 'archive-link';
+      const candidate = archive
+        ? { ...note, clip: { videoId: lead.videoId, seconds: note.seconds } }
+        : note;
+      const matches = resolve(candidate, lead, cache.get(lead.sport), spot);
+      if (archive || alternate) matches.holds.push('continuous_playback_required');
       rows.push({
+        ...(archive ? { archiveUrl: lead.referenceUrl, reviewCue: lead.sourceUrl } : {}),
+        ...(alternate
+          ? {
+              alternateLead: alternate.id,
+              alternateCue: alternate.sourceUrl,
+              alternateReference: alternate.referenceUrl,
+            }
+          : {}),
         id: note.id,
         lead: lead.id,
         revision: note.revision,
@@ -214,7 +250,7 @@ async function evidence(report, notes, request = get) {
       failures.push({ id: note.id, reason: error.message });
     }
   }
-  const covered = new Set(rows.map((row) => row.lead));
+  const covered = new Set(rows.flatMap((row) => [row.lead, row.alternateLead]));
   return {
     checkedAt: report.checkedAt,
     status: failures.length ? 'incomplete' : 'needs_review',

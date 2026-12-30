@@ -6,8 +6,11 @@ const registry = require('../knowledge/video-sources.json');
 const publisher = registry.publishers[0];
 async function fixture(url) {
   if (url.includes('/oembed')) {
-    const video = publisher.videos.find((v) => decodeURIComponent(url).endsWith(v.videoId));
-    return { author_name: publisher.name, author_url: publisher.channelUrl, title: video.title };
+    const channel = registry.publishers.find((p) =>
+      p.videos.some((v) => decodeURIComponent(url).endsWith(v.videoId)),
+    );
+    const video = channel.videos.find((v) => decodeURIComponent(url).endsWith(v.videoId));
+    return { author_name: channel.name, author_url: channel.channelUrl, title: video.title };
   }
   const spot = Object.values(registry.spots).find((s) => url.endsWith(s.id));
   return { _id: spot.id, name: spot.name, isPublic: true, approvalStatus: 'approved' };
@@ -49,7 +52,9 @@ test('changed channel, missing uploads and withdrawn spots are isolated and coun
     );
     assert.equal(
       report.held.reduce((n, x) => n + x.chapters, 0),
-      publisher.videos.reduce((n, video) => n + video.chapters.length, 0) - 1,
+      registry.publishers
+        .flatMap((p) => p.videos)
+        .reduce((n, video) => n + video.chapters.length, 0) - 1,
     );
   }
   const failed = await review(registry, async () => {
@@ -57,6 +62,22 @@ test('changed channel, missing uploads and withdrawn spots are isolated and coun
   });
   assert.equal(failed.leads.length, 0);
   assert.equal(failed.status, 'incomplete');
+});
+
+test('archive cues retain the source and do not change older revisions', async () => {
+  const report = await review(registry, fixture);
+  assert.deepEqual(report.held, []);
+  const archive = report.leads.filter((row) => row.chapterSource === 'archive-link');
+  assert.deepEqual(
+    archive.map((row) => row.chapterSeconds),
+    [1816, 2656],
+  );
+  assert.equal(archive[0].nextMarker, 2656);
+  assert.match(archive[0].referenceUrl, /abdarchives-el-toro/);
+  assert.equal(report.leads.find((row) => row.videoId === 'tVOsnyo5ZUM').sport, 'bmx');
+  for (const note of require('../knowledge/video-evidence.json')) {
+    assert.equal(report.leads.find((row) => row.id === note.lead)?.contentHash, note.revision);
+  }
 });
 
 test('reject duplicate anchors before any fetch', async () => {
