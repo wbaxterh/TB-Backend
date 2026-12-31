@@ -41,6 +41,45 @@
           ]
         }
       ]
+    },
+    {
+      "name": "DIG BMX Official",
+      "channelUrl": "https://www.youtube.com/@DIGBMXOfficial",
+      "series": "Hallowed Ground",
+      "sport": "bmx",
+      "scope": "public-metadata-only",
+      "videos": [
+        {
+          "videoId": "tVOsnyo5ZUM",
+          "title": "DIG BMX: Hallowed Ground Ep. 2 - EL TORO, CALIFORNIA",
+          "publishedOn": "2019-01-28",
+          "chapterSource": "auto-generated",
+          "referenceUrl": "https://digbmx.com/videos/hallowed-ground-episode-2-el-toro",
+          "chapters": [
+            { "seconds": 513, "label": "Stevie Churchill's session", "spot": "el-toro-20" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "A Happy Medium Skateboarding",
+      "channelUrl": "https://www.youtube.com/@AHappyMediumSkateboarding",
+      "series": "A Happy Medium",
+      "sport": "skateboarding",
+      "scope": "public-metadata-only",
+      "videos": [
+        {
+          "videoId": "7V21_DGAjQg",
+          "title": "A Happy Medium 2 (FULL VIDEO)",
+          "publishedOn": "2012-09-08",
+          "chapterSource": "archive-link",
+          "referenceUrl": "https://skateboarding.com/news/abdarchives-el-toro",
+          "chapters": [
+            { "seconds": 1816, "label": "Derek Tracy: reported early grab", "spot": "el-toro-20" },
+            { "seconds": 2656, "label": "Aaron Homoki: reported tuck knee", "spot": "el-toro-20" }
+          ]
+        }
+      ]
     }
   ],
   "spots": {

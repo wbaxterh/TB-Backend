@@ -80,6 +80,34 @@ function createDb(editorialItems, capture = {}) {
   };
 }
 
+test('career credits resolve release years only from published films and edits', async () => {
+  const filmId = '6aa81b6c634bd78500ba2e42';
+  const missing = '6aa81b6c634bd78500ba2e43';
+  const db = createDb([
+    { slug: 'rider', reviewStatus: 'published', couchCredits: [{ filmId }, { filmId: missing }] },
+  ]);
+  const collection = db.collection;
+  db.collection = (name) =>
+    name !== 'couch_videos'
+      ? collection(name)
+      : {
+          find(query) {
+            assert.equal(query.isPublished, true);
+            assert.deepEqual(query.type.$in, ['film', 'edit']);
+            return createCursor(
+              [{ _id: filmId, type: 'edit', releaseYear: 2021, slug: 'sample', title: 'Sample' }],
+              {},
+            );
+          },
+        };
+  await withServer(db, async (base) => {
+    const { couchCredits } = await (await fetch(`${base}/api/riders/editorial/rider`)).json();
+    assert.equal(couchCredits[0].releaseYear, 2021);
+    assert.equal(couchCredits[0].releaseType, 'edit');
+    assert.deepEqual(couchCredits[1], { filmId: missing });
+  });
+});
+
 test('riders route exports a router factory', () => {
   const createRidersRouter = require('../routes/riders');
   assert.equal(typeof createRidersRouter, 'function');

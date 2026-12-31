@@ -147,6 +147,7 @@ async function startServer() {
   app.use('/api/listing', require('./routes/listing')(db));
   app.use('/api/listings', require('./routes/listings')(db));
   app.use('/api/user', require('./routes/user')(db));
+  app.use('/api/portfolios', require('./routes/portfolios')(db));
   app.use('/api/users', require('./routes/users')(db));
   app.use('/api/riders', require('./routes/riders')(db));
   app.use('/api/sitemap', require('./routes/sitemap')(db));

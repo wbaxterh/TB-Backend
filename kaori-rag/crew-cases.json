@@ -1,0 +1,14 @@
+[
+  {
+    "id": "cult-filming",
+    "question": "Who was credited for filming Cult Crew's Lil Juice El Toro BMX edit? Name both people and link the original upload.",
+    "facts": ["\\bveesh\\b", "\\bsauce\\b"],
+    "links": ["https://www.youtube.com/watch?v=hpOFOVA-eaQ"]
+  },
+  {
+    "id": "cult-photo",
+    "question": "Who got the photography credits on Justin Gautreau's Cult Crew El Toro edit? Name both people and link the original upload.",
+    "facts": ["\\bchris\\s+eiland\\b", "\\bnick\\s+tellez\\b"],
+    "links": ["https://www.youtube.com/watch?v=hpOFOVA-eaQ"]
+  }
+]

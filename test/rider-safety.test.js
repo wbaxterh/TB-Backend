@@ -94,7 +94,9 @@ test('privacy is scoped to the caller, validates toggles and fails closed on wri
   const { send, doc, tables } = await fixture(t);
   assert.equal((await send('privacy', { key: 'role', value: true })).status, 400);
   const change = { key: 'discoverable', value: false };
+  doc.portfolio = { items: [] };
   assert.equal((await send('privacy', change)).status, 200);
+  assert.equal(doc.portfolio, undefined);
   assert.equal(doc['privacy.discoverable'], false);
   tables.users.updateOne = async () => {
     throw new Error('offline');

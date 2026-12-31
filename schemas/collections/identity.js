@@ -80,6 +80,26 @@ module.exports = {
           },
         },
         network: bool,
+        portfolio: {
+          bsonType: 'object',
+          required: ['items', 'confirmedAt'],
+          properties: {
+            confirmedAt: { bsonType: 'date' },
+            items: {
+              bsonType: 'array',
+              minItems: 1,
+              maxItems: 3,
+              items: {
+                bsonType: 'object',
+                required: ['id', 'role'],
+                properties: {
+                  id: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+                  role: { enum: ['Riding', 'Filming', 'Photography', 'Editing'] },
+                },
+              },
+            },
+          },
+        },
         homies: strArray,
         homieRequests: {
           bsonType: 'object',
