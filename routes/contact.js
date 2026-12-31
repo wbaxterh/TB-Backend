@@ -1,9 +1,19 @@
 const express = require('express');
 const nodemailer = require('nodemailer');
-const router = express.Router();
+const rateLimit = require('express-rate-limit');
+const { authMail, requireChallenge } = require('../services/authMail');
 
-router.post('/send-email', async (req, res) => {
-  const { name, email, message } = req.body;
+module.exports = (db) => {
+  const router = express.Router();
+  const mail = authMail(db);
+  const limited = { error: 'Too many messages. Please try again later.' };
+  const limit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: limited,
+  });
   const transporter = nodemailer.createTransport({
     service: 'gmail',
     auth: {
@@ -12,20 +22,38 @@ router.post('/send-email', async (req, res) => {
     },
   });
 
-  const mailOptions = {
-    from: email,
-    to: 'admin@thetrickbook.com',
-    subject: `New Contact from ${name}`,
-    text: `${message} <br/> Reply to: ${email}`,
-  };
-
-  try {
-    await transporter.sendMail(mailOptions);
-    res.status(200).send({ success: true });
-  } catch (error) {
-    console.error(error);
-    res.status(500).send({ error: 'Failed to send email.' });
-  }
-});
-
-module.exports = router;
+  router.post('/send-email', limit, requireChallenge('contact'), async (req, res) => {
+    const { name, email, message } = req.body;
+    if (
+      typeof name !== 'string' ||
+      !name.trim() ||
+      name.length > 120 ||
+      /[\r\n]/.test(name) ||
+      typeof message !== 'string' ||
+      !message.trim() ||
+      message.length > 5000
+    ) {
+      return res
+        .status(400)
+        .json({ error: 'Enter a name and a message of up to 5,000 characters.' });
+    }
+    try {
+      if (!(await mail.allowSend(email, 'contact'))) return res.status(429).json(limited);
+      await transporter.sendMail({
+        from: process.env.EMAIL_USER,
+        to: 'admin@thetrickbook.com',
+        replyTo: email,
+        subject: 'New TrickBook support message',
+        text: `From: ${name.trim()} <${email}>\n\n${message.trim()}`,
+      });
+      console.info('auth_mail sent contact');
+      return res.json({ success: true });
+    } catch {
+      console.error('auth_mail failed contact');
+      return res
+        .status(503)
+        .json({ error: 'Could not send your message. Please try again later.' });
+    }
+  });
+  return router;
+};

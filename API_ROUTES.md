@@ -12,7 +12,10 @@
 
 ## Users Routes (`/api/users`)
 
-- `POST /api/users` - Register new user
+- `POST /api/users/request-verification` - Send `{email, turnstileToken}` with action `signup`. Returns a `challengeId`; the eight-digit code goes only to the mailbox.
+- `POST /api/users` - Register with `challengeId` and `verificationCode` in addition to name, email and password. Each code expires after ten minutes or five incorrect attempts. Requesting another invalidates the previous one.
+- `POST /api/users/forgot-password` - Send `{email, turnstileToken}` with action `password_reset`. The same acknowledgement covers missing, social-only and rate-limited accounts.
+- `POST /api/users/reset-password` - Redeem `{token, newPassword}` once within an hour.
 - `GET /api/users` - Get user by email
 - `GET /api/users/all` - Get all users
 - `DELETE /api/users/:id` - Delete user (requires authAccountOrAdmin)
@@ -51,7 +54,7 @@
 
 ## Contact Routes (`/api/contact`)
 
-- `POST /api/contact` - Send contact form
+- `POST /api/contact/send-email` - Submit `{name, email, message, turnstileToken}` from Contact or Questions & Support. Requires a fresh `contact` challenge. The recipient is fixed; `email` is the reply-to address. Limit: 5 attempts per IP per 15 minutes and 3 messages per reply-to address per hour.
 
 ## Health (`/health`, `/api/health`)
 
