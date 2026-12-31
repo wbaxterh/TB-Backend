@@ -115,7 +115,7 @@ async function startServer() {
   });
   const registrationLimiter = rateLimit({
     windowMs: 60 * 60 * 1000, // 1 hour
-    max: 10, // 10 registrations per hour per IP
+    max: 3, // 3 registrations per hour per IP
     message: { error: 'Too many accounts created, please try again later.' },
     standardHeaders: true,
     legacyHeaders: false,
@@ -130,7 +130,7 @@ async function startServer() {
     ['/api/users/request-verification', '/api/users/forgot-password', '/api/users/reset-password'],
     rateLimit({
       windowMs: 15 * 60 * 1000,
-      max: 12,
+      max: 10,
       message: { error: 'Too many requests. Try again in 15 minutes.' },
       standardHeaders: true,
       legacyHeaders: false,
@@ -161,7 +161,7 @@ async function startServer() {
   app.use('/api/users/me/reminder-cadence', require('./routes/reminderCadence')(db));
   app.use('/api/image', require('./routes/image')(db));
   app.use('/api/blogImage', require('./routes/blogImage'));
-  app.use('/api/contact', require('./routes/contact'));
+  app.use('/api/contact', require('./routes/contact')(db));
   app.use('/api/trickipedia', require('./routes/trickipedia')(db));
   app.use('/api/trickImage', require('./routes/trickImage'));
   app.use('/api/spots', require('./routes/spots')(db));

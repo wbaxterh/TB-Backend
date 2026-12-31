@@ -90,6 +90,7 @@ module.exports = {
         },
         resetToken: str,
         resetTokenExpiry: { bsonType: 'number' },
+        resetSendTimes: { bsonType: 'array', items: { bsonType: 'number' } },
         subscription: {
           bsonType: 'object',
           properties: {

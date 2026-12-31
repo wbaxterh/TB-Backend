@@ -300,20 +300,33 @@ module.exports = (db) => {
       // be created after verification; explicitly unverified records stay blocked.
       if (getAuthProvider(user) !== PROVIDERS.PASSWORD || user.emailVerified === false)
         return accepted();
+      // Keep the production cooldown even for a newly verified account.
+      if (Date.now() - new Date(user.createdAt).getTime() < 120_000) return accepted();
       if (!(await mail.allowSend(email, 'password_reset'))) return accepted();
 
       // Generate reset token
       const resetToken = crypto.randomBytes(32).toString('hex');
-      const resetTokenExpiry = Date.now() + 3600000; // 1 hour from now
+      const now = Date.now();
+      const resetTokenExpiry = now + 3600000;
 
       // Save token to user document
       const saved = await usersCollection.updateOne(
-        { _id: user._id, email },
+        {
+          _id: user._id,
+          email,
+          // Honor rolling limits, including sends reserved by the earlier hotfix.
+          resetSendTimes: { $not: { $gt: now - 60000 } },
+          $or: [
+            { 'resetSendTimes.2': { $exists: false } },
+            { 'resetSendTimes.0': { $lte: now - 3600000 } },
+          ],
+        },
         {
           $set: {
             resetToken: `sha256:${digest(resetToken)}`,
             resetTokenExpiry: resetTokenExpiry,
           },
+          $push: { resetSendTimes: { $each: [now], $slice: -3 } },
         },
       );
 

@@ -7,17 +7,20 @@ const { authMail } = require('../services/authMail');
 // In-memory collection supporting the mail flow's conditional writes and unique _id.
 function collection() {
   const docs = new Map();
-  const find = (query) =>
-    [...docs.values()].find((doc) =>
-      Object.entries(query).every(([key, value]) => {
-        if (value?.$lt !== undefined) return doc[key] < value.$lt;
-        if (value?.$lte !== undefined) return doc[key] <= value.$lte;
-        if (value?.$gt !== undefined) return doc[key] > value.$gt;
-        if (value?.$ne !== undefined) return doc[key] !== value.$ne;
-        if (value?.$in) return value.$in.includes(doc[key]);
-        return doc[key] === value;
-      }),
-    );
+  const matches = (doc, query) =>
+    Object.entries(query).every(([key, value]) => {
+      if (key === '$or') return value.some((clause) => matches(doc, clause));
+      if (key === 'resetSendTimes.2') return !!doc.resetSendTimes?.[2] === value.$exists;
+      if (key === 'resetSendTimes.0') return doc.resetSendTimes?.[0] <= value.$lte;
+      if (value?.$not) return !(doc[key] || []).some((v) => v > value.$not.$gt);
+      if (value?.$lt !== undefined) return doc[key] < value.$lt;
+      if (value?.$lte !== undefined) return doc[key] <= value.$lte;
+      if (value?.$gt !== undefined) return doc[key] > value.$gt;
+      if (value?.$ne !== undefined) return doc[key] !== value.$ne;
+      if (value?.$in) return value.$in.includes(doc[key]);
+      return doc[key] === value;
+    });
+  const find = (query) => [...docs.values()].find((doc) => matches(doc, query));
   return {
     docs,
     async createIndex() {},
@@ -39,6 +42,10 @@ function collection() {
         docs.set(doc._id, doc);
       }
       Object.assign(doc, update.$set);
+      if (update.$push?.resetSendTimes) {
+        const { $each, $slice } = update.$push.resetSendTimes;
+        doc.resetSendTimes = [...(doc.resetSendTimes || []), ...$each].slice($slice);
+      }
       for (const [key, n] of Object.entries(update.$inc || {})) doc[key] = (doc[key] || 0) + n;
       for (const key of Object.keys(update.$unset || {})) delete doc[key];
       return { matchedCount: 1 };
@@ -63,7 +70,9 @@ async function setup(t) {
   const state = collection();
   const db = { collection: (name) => (name === 'users' ? users : state) };
   const app = express();
-  app.use(express.json(), usersRouter(db));
+  app.use(express.json());
+  app.use('/contact', require('../routes/contact')(db));
+  app.use(usersRouter(db));
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   t.after(() => server.close());
@@ -88,6 +97,40 @@ async function setup(t) {
   });
   return { post, users, state, db };
 }
+
+test('contact requires its own proof, uses a fixed destination and throttles repeat sends', async (t) => {
+  const { post, db } = await setup(t);
+  const form = { email, name: 'Rider', message: 'Question about my account' };
+  const send = (token, fields) =>
+    post('contact/send-email', { ...form, turnstileToken: token, ...fields });
+  assert.equal((await send()).status, 403);
+  assert.equal((await send('password_reset')).status, 403);
+  assert.equal((await send('contact', { name: 'Bad\r\nHeader' })).status, 400);
+  assert.equal(messages.length, 0);
+  assert.equal((await send('contact')).status, 200);
+  assert.equal((await send('contact')).status, 429);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].to, 'admin@thetrickbook.com');
+  assert.equal(messages[0].replyTo, email);
+  assert.equal(await authMail(db).allowSend(email, 'password_reset'), true);
+});
+
+test('recovery preserves the two-minute cooldown and hotfix send history', async (t) => {
+  const { post, users } = await setup(t);
+  const request = (address) =>
+    post('forgot-password', { email: address, turnstileToken: 'password_reset' });
+  await users.insertOne({ email, password: 'hash', createdAt: new Date(Date.now() - 44000) });
+  assert.equal((await request(email)).status, 200);
+  assert.equal((await users.findOne({ email })).resetToken, undefined);
+  const old = 'prior@example.org';
+  await users.insertOne({
+    email: old,
+    password: 'hash',
+    resetSendTimes: [3, 2, 1].map((m) => Date.now() - m * 120000),
+  });
+  assert.equal((await request(old)).status, 200);
+  assert.equal(messages.length, 0);
+});
 
 test('missing, failed, wrong-action and off-site challenges never reach account or mail writes', async (t) => {
   const { post, state, users } = await setup(t);

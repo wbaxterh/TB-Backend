@@ -81,7 +81,9 @@ function authMail(db) {
     });
     await index;
     const now = Date.now();
-    const recipient = recipientKey(email);
+    // Contact mail goes to a fixed support inbox. Never let a supplied reply-to
+    // address consume a rider's signup or recovery budget.
+    const recipient = action === 'contact' ? `contact:${recipientKey(email)}` : recipientKey(email);
     const cooldown = await reserve(
       { _id: `cooldown:${recipient}`, expiresAt: { $lte: new Date(now) } },
       { $set: { expiresAt: new Date(now + MINUTE) } },

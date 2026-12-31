@@ -54,7 +54,7 @@
 
 ## Contact Routes (`/api/contact`)
 
-- `POST /api/contact` - Send contact form
+- `POST /api/contact/send-email` - Submit `{name, email, message, turnstileToken}` from Contact or Questions & Support. Requires a fresh `contact` challenge. The recipient is fixed; `email` is the reply-to address. Limit: 5 attempts per IP per 15 minutes and 3 messages per reply-to address per hour.
 
 ## Health (`/health`, `/api/health`)
 
